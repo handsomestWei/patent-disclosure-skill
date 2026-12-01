@@ -24,7 +24,7 @@
 - `page_size`：探测不到「每页 N 条」时的回退；条数只用页面采到的 `page_size_actual`；
 - `page_delay_ms` / `http_error_retries`：降低公布站 HTTP 400。
 
-对话中用户说「翻 5 页 / 多翻一点」→ `--max-pages 5`（普通检索仍受 hard 限制）。用户明确要求穷举清单时才加 `--complete`。第一页读到「共 N 页」则按总页数排程并翻「下页」；读不到再看还能不能点「下页」。普通多条件检索写「本次翻了 M 页」。
+对话中用户说「翻 5 页 / 多翻一点」→ `--max-pages 5`（普通检索仍受 hard 限制）。用户明确要求穷举清单时才加 `--complete`。第一页读到「共 N 页」则按总页数排程并翻「下页」；读不到再看还能不能点「下页」。需要翻页时脚本先切到站点的「每页 10 条」，切换成功后「共 N 页」与 `page_size_actual` 都按 10 条计；切换失败就按原条数翻。普通多条件检索写「本次翻了 M 页」。
 
 ## 官方检索
 
@@ -68,8 +68,8 @@ python skills/patent-search/tools/cnipa_search.py \
 脚本会：
 
 1. 填高级查询页（发明人 `#e72`、名称 `#ti`、摘要 `#abs`、分类号 `#e51` 等）。申请号填表前去掉校验点（`201921114883.3` → `2019211148833`）；公布号去掉 `CN` / `ZL`。
-2. 先解析**当前结果页**：采 `total_pages`（「共 N 页」）、`page_size_actual`（`#pageSize` /「每页 N 条」）和本页命中数；再点「下页」。回退 fetch 保留 `#searchAfter`。
-3. 400 时退避重试，仍失败则 `complete=false` 停止。
+2. 先解析**当前结果页**：采 `total_pages`（「共 N 页」）、`page_size_actual`（`#pageSize` /「每页 N 条」）和本页命中数；再点站点自己的「下页」，以这次分页请求的状态码为准。分页条翻不动但还没到总页数时，用同一请求按上一页末条续页。
+3. 400 时退避重试，仍失败则 `complete=false` 停止。被公布站风控时，连站点自己的翻页也回 400，只能隔一段时间再查。
 4. `--complete` 的目标页数在采到总页数时等于总页数；探测不到才用 `max_pages_hard`。普通检索达到 `max_pages` 即停。
 5. 若提供了发明人/申请人，按申请人过滤同名并合并同一申请的公布/授权记录。
 6. 检索脚本把 payload 交给 `tools/emit_search_report.py` 落盘。默认 `outputs/patent-search/SEARCH-YYYYMMDD-HHMMSS.md`。改表头/字段/目录只改该文件。
@@ -79,7 +79,7 @@ python skills/patent-search/tools/cnipa_search.py \
 - 采到总页数且 `complete: true` 时，写「已翻完全部分页」。没采到总页数时，按还能不能点「下页」写「已翻到末页」。
 - 采到总页数且未翻完：写「共 N 页，还剩 x 页未翻」；撞本次上限则写「共 N 页，本次上限 M」。
 - 没采到总页数时，只说还能不能点「下页」。
-- 退出码 `3` 或 `complete: false` 可以展示部分记录，并写明停止原因（`max_pages` / `max_pages_hard` / `http_400` / `stalled` 等）。
+- 退出码 `3` 或 `complete: false` 可以展示部分记录，并写明停止原因（`max_pages` / `max_pages_hard` / `http_400` / `stalled` / `repeated_page` / `count_mismatch` 等）。`repeated_page` 是翻页后又拿回已有记录；`count_mismatch` 是翻到末页但条数与「共 N 页」对不上，可能漏页或漏解析，都不得写成完整清单。
 - 条数估计用 `(total_pages-1)*page_size_actual + 末页实条`；末页可能不足一页。
 - WAF、验证码、DOM 改版记为检索失败，与零结果分开写。stderr `CNIPA_EPUB_ERROR` 带 `reason=`：`backend_timeout` / `backend_error` 写「公布站后端未返回」，建议缩窄条件后再查；`waf_rejected`、`submit_not_sent` 或「未出现高级查询页」写「公布站拦截或放行超时（脚本已换新会话重试一次）」，建议隔半小时再查。
 - 公布公告只覆盖已公开/公告记录。

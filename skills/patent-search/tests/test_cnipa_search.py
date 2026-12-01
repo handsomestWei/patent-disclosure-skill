@@ -4,7 +4,9 @@ from __future__ import annotations
 import sys
 import tempfile
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 PKG = Path(__file__).resolve().parents[1]
@@ -69,14 +71,23 @@ from cnipa_crawler import (
     FIELD_SELECTORS,
     PagedSearchResult,
     _CLICK_NEXT_PAGE_JS,
+    _FIND_NEXT_PAGE_JS,
+    _MARK_NEXT_PAGE_JS,
+    _PAGE_QUERY_ACTION_JS,
+    _PAGE_QUERY_JS,
+    _PAGE_SIZE_OPTIONS_JS,
+    _RESTORE_PAGE_SIZE_JS,
     _RESULT_PAGE_READY_JS,
-    _FETCH_RESULT_PAGE_JS,
+    _SITE_SEARCH_AFTER_JS,
     advance_to_next_result_page,
     apply_epub_advanced_catalog_filter,
     collect_result_pages,
     fill_advanced_field,
     has_next_result_page,
+    replay_result_page,
     search_advanced,
+    search_after_for,
+    switch_to_larger_page_size,
     _adapt_advanced_fields,
     _submit_and_wait,
 )
@@ -212,6 +223,22 @@ class CardResultParserTests(unittest.TestCase):
         self.assertEqual(hit.inventors, ["测试发明人", "共同发明人甲", "共同发明人乙"])
         self.assertEqual(hit.pub_number, "CN120000001A")
 
+    def test_decodes_numeric_entities_before_splitting_people(self) -> None:
+        html = """
+        <div class="overview-default"><div class="item">
+          <h1 class="title">&#x4E00;&#x79CD;&#x65B9;&#x6CD5;</h1>
+          <dl>
+            <dt>申请公布号：</dt><dd>CN119805268A</dd>
+            <dt>申请人：</dt><dd>&#x4E2D;&#x56FD;&#x534E;&#x7535;</dd>
+            <dt>发明人：</dt><dd>&#x738B;&#x5174;&#x5174;;高瑞茂</dd>
+          </dl>
+        </div></div>
+        """
+        hit = parse_search_result_html(html)[0]
+        self.assertEqual(hit.inventors, ["王兴兴", "高瑞茂"])
+        self.assertEqual(hit.applicant, "中国华电")
+        self.assertEqual(hit.title, "一种方法")
+
     def test_parses_reported_total(self) -> None:
         self.assertEqual(parse_reported_total("<div>共 68 条</div>"), 68)
 
@@ -226,50 +253,179 @@ class CardResultParserTests(unittest.TestCase):
         self.assertIsNone(parse_reported_total(html))
 
 
-class PaginationTests(unittest.TestCase):
-    def test_official_next_page_selector_is_supported(self) -> None:
-        self.assertIn("a.next_page", _CLICK_NEXT_PAGE_JS)
-        self.assertIn('text.startsWith("下页")', _CLICK_NEXT_PAGE_JS)
-
-    def test_page_query_fetch_keeps_search_after(self) -> None:
-        self.assertIn("AbortController", _FETCH_RESULT_PAGE_JS)
-        self.assertIn('"X-Requested-With": "XMLHttpRequest"', _FETCH_RESULT_PAGE_JS)
-        self.assertNotIn('searchAfter.value = ""', _FETCH_RESULT_PAGE_JS)
-        self.assertNotIn("searchAfter.value = ''", _FETCH_RESULT_PAGE_JS)
-
-    def test_advances_and_waits_for_changed_result(self) -> None:
-        page = MagicMock()
-        page.evaluate.side_effect = ["old-fingerprint", {"clicked": True}]
-        self.assertEqual(advance_to_next_result_page(page), "advanced")
-        self.assertEqual(page.wait_for_function.call_count, 2)
-
-    def test_detects_last_page(self) -> None:
-        page = MagicMock()
-        page.evaluate.side_effect = ["old-fingerprint", {"clicked": False}]
-        page.query_selector.return_value = None
-        self.assertEqual(advance_to_next_result_page(page), "last_page")
-
-    def test_reports_stalled_page_instead_of_silent_completion(self) -> None:
-        page = MagicMock()
-        page.evaluate.side_effect = ["old-fingerprint", {"clicked": True}]
-        page.wait_for_function.side_effect = PlaywrightTimeoutError("unchanged")
-        page.query_selector.return_value = None
-        self.assertEqual(advance_to_next_result_page(page), "stalled")
-
-    def test_http_400_stops_incomplete(self) -> None:
-        page = MagicMock()
-        page.evaluate.side_effect = [
-            "old-fingerprint",
-            {"clicked": False},
-            {"ok": False, "status": 400, "error": "http_400"},
-            {"ok": False, "status": 400, "error": "http_400"},
-            {"ok": False, "status": 400, "error": "http_400"},
-        ]
-        page.query_selector.return_value = MagicMock()
-        self.assertEqual(
-            advance_to_next_result_page(page, next_page_num=2, retries=2, backoff_ms=1),
-            "http_400",
+def _card_items(numbers: list[int], *, dated: bool = True) -> str:
+    """公布模式结果片段；``dated=False`` 时不带公开日与申请号，续页键无法生成。"""
+    items = []
+    for n in numbers:
+        fields = f"<dt>申请公布号：</dt><dd>CN1200000{n:02d}A</dd>"
+        if dated:
+            fields += (
+                f"<dt>申请号：</dt><dd>2026101234{n:03d}</dd>"
+                f"<dt>申请公布日：</dt><dd>2026.08.{28 - n:02d}</dd>"
+            )
+        items.append(
+            f'<div class="item"><h1 class="title">专利 {n}</h1><dl>{fields}</dl></div>'
         )
+    return '<div class="overview-default">' + "".join(items) + "</div>"
+
+
+def _pager(total: int, size: int) -> str:
+    return (
+        f'<span class="page_total">共 {total} 页, 到第</span>'
+        f'<input id="pageSize" value="{size}" />'
+    )
+
+
+class _Response:
+    def __init__(self, status: int, text: str = "") -> None:
+        self.status = status
+        self._text = text
+
+    def text(self) -> str:
+        return self._text
+
+
+def _expect(response: _Response | Exception) -> MagicMock:
+    """``page.expect_response(...)`` 的替身：进入时给出响应，或直接抛超时。"""
+    manager = MagicMock()
+    if isinstance(response, Exception):
+        manager.__enter__.side_effect = response
+    else:
+        manager.__enter__.return_value = SimpleNamespace(value=response)
+    manager.__exit__.return_value = False
+    return manager
+
+
+def _pager_page(*responses: _Response | Exception, next_found: bool = True) -> MagicMock:
+    page = MagicMock()
+
+    def evaluate(script, *args):
+        if script == _MARK_NEXT_PAGE_JS:
+            return {"found": next_found, "label": "下页>"}
+        if script == _PAGE_QUERY_ACTION_JS:
+            return "http://epub.cnipa.gov.cn/Dxb/PageQuery"
+        return None
+
+    page.evaluate.side_effect = evaluate
+    page.expect_response.side_effect = [_expect(r) for r in responses]
+    return page
+
+
+class PagingRequestTests(unittest.TestCase):
+    def test_next_page_finder_supports_official_pager_without_js_click(self) -> None:
+        for script in (_FIND_NEXT_PAGE_JS, _MARK_NEXT_PAGE_JS):
+            self.assertIn("a.next_page", script)
+            self.assertIn('text.startsWith("下页")', script)
+            self.assertNotIn("element.click()", script)
+        self.assertIn("setAttribute('data-pds-next', '1')", _MARK_NEXT_PAGE_JS)
+
+    def test_search_after_matches_site_format(self) -> None:
+        def hit(date, number):
+            return EpubSearchHit(raw_html="", publication_date=date, application_number=number)
+
+        self.assertEqual(
+            search_after_for(hit("2026.11.10", "202610622623.5")), "20261110;2026106226235"
+        )
+        self.assertEqual(
+            search_after_for(hit("2026.10.13", "202611120352.X")), "20261013;202611120352X"
+        )
+        self.assertIsNone(search_after_for(hit(None, "202610622623.5")))
+        self.assertIsNone(search_after_for(hit("2026.11.10", None)))
+
+    def test_replay_request_is_xhr_and_leaves_form_untouched(self) -> None:
+        self.assertIn("new XMLHttpRequest()", _PAGE_QUERY_JS)
+        self.assertIn('"X-Requested-With", "XMLHttpRequest"', _PAGE_QUERY_JS)
+        self.assertIn('put("searchAfter", arg.searchAfter)', _PAGE_QUERY_JS)
+        self.assertNotIn("fetch(", _PAGE_QUERY_JS)
+        self.assertNotIn(".value =", _PAGE_QUERY_JS)
+
+    def test_advance_reports_last_page_without_clicking(self) -> None:
+        page = _pager_page(next_found=False)
+        self.assertEqual(advance_to_next_result_page(page, retries=2, backoff_ms=1), ("last_page", ""))
+        page.locator.return_value.first.click.assert_not_called()
+        page.expect_response.assert_not_called()
+
+    def test_advance_returns_site_response_and_waits_for_render(self) -> None:
+        fragment = _card_items([4, 5, 6])
+        page = _pager_page(_Response(200, fragment))
+        self.assertEqual(advance_to_next_result_page(page, retries=2, backoff_ms=1), ("advanced", fragment))
+        page.locator.assert_called_with("[data-pds-next]")
+        self.assertEqual(page.locator.return_value.first.click.call_count, 1)
+        render = page.wait_for_function.call_args
+        self.assertEqual(render.kwargs["arg"], ["CN120000004A", "CN120000006A"])
+
+    def test_advance_retries_400_with_backoff_then_succeeds(self) -> None:
+        fragment = _card_items([4])
+        page = _pager_page(_Response(400, "\r\n"), _Response(200, fragment))
+        self.assertEqual(advance_to_next_result_page(page, retries=2, backoff_ms=10), ("advanced", fragment))
+        self.assertEqual(page.locator.return_value.first.click.call_count, 2)
+        page.wait_for_timeout.assert_called_once_with(10)
+
+    def test_advance_gives_up_after_retries(self) -> None:
+        page = _pager_page(_Response(400), _Response(400), _Response(400))
+        self.assertEqual(advance_to_next_result_page(page, retries=2, backoff_ms=10), ("http_400", ""))
+        self.assertEqual(page.locator.return_value.first.click.call_count, 3)
+        self.assertEqual([c.args[0] for c in page.wait_for_timeout.call_args_list], [10, 20])
+
+    def test_advance_falls_back_to_page_click_when_real_click_fails(self) -> None:
+        fragment = _card_items([4])
+        page = _pager_page(_Response(200, fragment))
+        page.locator.return_value.first.click.side_effect = PlaywrightTimeoutError("covered")
+        status, _ = advance_to_next_result_page(page, retries=0, backoff_ms=1)
+        self.assertEqual(status, "advanced")
+        scripts = [c.args[0] for c in page.evaluate.call_args_list]
+        self.assertIn(_CLICK_NEXT_PAGE_JS, scripts)
+
+    def test_advance_without_any_response_is_stalled(self) -> None:
+        page = _pager_page(PlaywrightTimeoutError("no response"))
+        self.assertEqual(advance_to_next_result_page(page, retries=0, backoff_ms=1), ("stalled", ""))
+
+    def test_replay_passes_keyset_and_reports_status(self) -> None:
+        page = MagicMock()
+        page.evaluate.return_value = {"status": 200, "text": _card_items([7])}
+        status, text = replay_result_page(page, page_num=3, page_size=10, search_after="20260821;2026101234007")
+        self.assertEqual(status, "advanced")
+        self.assertIn("CN120000007A", text)
+        script, arg = page.evaluate.call_args.args
+        self.assertIs(script, _PAGE_QUERY_JS)
+        self.assertEqual(
+            (arg["pageNum"], arg["pageSize"], arg["searchAfter"]),
+            (3, 10, "20260821;2026101234007"),
+        )
+        page.evaluate.return_value = {"status": 400, "text": "\r\n"}
+        self.assertEqual(
+            replay_result_page(page, page_num=3, page_size=10, search_after="x;y"), ("http_400", "")
+        )
+
+    def test_switch_page_size_uses_site_selector(self) -> None:
+        page = _pager_page(_Response(200, _card_items(list(range(1, 11)))))
+        base = page.evaluate.side_effect
+        page.evaluate.side_effect = lambda script, *args: (
+            {"value": "3", "options": [3, 10]} if script == _PAGE_SIZE_OPTIONS_JS else base(script, *args)
+        )
+        self.assertEqual(switch_to_larger_page_size(page, 3), 10)
+        page.select_option.assert_called_once_with("#sizeSelect", "10", timeout=10_000)
+
+    def test_switch_page_size_retries_once_then_restores(self) -> None:
+        page = _pager_page(_Response(400), _Response(400))
+        base = page.evaluate.side_effect
+        page.evaluate.side_effect = lambda script, *args: (
+            {"value": "3", "options": [3, 10]} if script == _PAGE_SIZE_OPTIONS_JS else base(script, *args)
+        )
+        self.assertEqual(switch_to_larger_page_size(page, 3, retries=1, backoff_ms=10), 3)
+        restored = [c.args for c in page.evaluate.call_args_list if c.args[0] == _RESTORE_PAGE_SIZE_JS]
+        self.assertEqual(restored, [(_RESTORE_PAGE_SIZE_JS, "3")] * 2)
+        page.wait_for_timeout.assert_called_once_with(10)
+        self.assertEqual(page.select_option.call_count, 2)
+
+    def test_switch_page_size_skips_when_no_larger_option(self) -> None:
+        page = MagicMock()
+        page.evaluate.return_value = {"value": "10", "options": [3, 10]}
+        self.assertEqual(switch_to_larger_page_size(page, 10), 10)
+        page.select_option.assert_not_called()
+
+
+class PaginationTests(unittest.TestCase):
 
     def _pager_cfg(self) -> dict:
         return {
@@ -295,6 +451,149 @@ class PaginationTests(unittest.TestCase):
         self.assertEqual(result.pages_scanned, 1)
         self.assertIsNone(result.total_pages)
         self.assertEqual(result.page_size_actual, 3)
+
+    def _site_page(self, site_key: str | None = None) -> MagicMock:
+        page = MagicMock()
+        page.title.return_value = "专利查询结果展示"
+
+        def evaluate(script, *args):
+            if script == _SITE_SEARCH_AFTER_JS:
+                return site_key
+            raise RuntimeError("use html pager")
+
+        page.evaluate.side_effect = evaluate
+        return page
+
+    def _run(self, page, contents, *, advance=(), replay=(), switch=None, has_next=True, **kwargs):
+        cfg = kwargs.pop("cfg", self._pager_cfg())
+        with ExitStack() as stack:
+            stack.enter_context(patch("cnipa_crawler._safe_page_content", side_effect=list(contents)))
+            stack.enter_context(patch("cnipa_crawler.has_next_result_page", return_value=has_next))
+            adv = stack.enter_context(
+                patch("cnipa_crawler.advance_to_next_result_page", side_effect=list(advance))
+            )
+            rep = stack.enter_context(patch("cnipa_crawler.replay_result_page", side_effect=list(replay)))
+            sw = stack.enter_context(
+                patch(
+                    "cnipa_crawler.switch_to_larger_page_size",
+                    side_effect=switch or (lambda page, size, **_: size),
+                )
+            )
+            result = collect_result_pages(page, cfg=cfg, **kwargs)
+        return result, adv, rep, sw
+
+    def test_collect_stops_when_site_returns_records_already_seen(self) -> None:
+        result, *_ = self._run(
+            self._site_page(),
+            [_card_items([1, 2, 3])],
+            advance=[("advanced", _card_items([3]))],
+            max_pages=5,
+        )
+        self.assertFalse(result.complete)
+        self.assertEqual(result.stop_reason, "repeated_page")
+        self.assertEqual(result.pages_scanned, 1)
+        self.assertEqual(len(result.hits), 3)
+
+    def test_collect_counts_a_page_only_when_records_are_new(self) -> None:
+        result, *_ = self._run(
+            self._site_page(),
+            [_card_items([1, 2, 3])],
+            advance=[("advanced", _card_items([4, 5, 6]))],
+            max_pages=2,
+        )
+        self.assertFalse(result.complete)
+        self.assertEqual(result.stop_reason, "max_pages")
+        self.assertEqual(result.pages_scanned, 2)
+        self.assertEqual([h.title for h in result.hits], [f"专利 {n}" for n in range(1, 7)])
+
+    def test_collect_completes_when_total_pages_reached_and_count_fits(self) -> None:
+        result, *_ = self._run(
+            self._site_page(),
+            [_pager(2, 3) + _card_items([1, 2, 3])],
+            advance=[("advanced", _card_items([4, 5]))],
+            max_pages=20,
+            want_complete=True,
+        )
+        self.assertTrue(result.complete)
+        self.assertEqual(result.stop_reason, "last_page")
+        self.assertEqual((result.pages_scanned, len(result.hits)), (2, 5))
+
+    def test_collect_flags_count_that_cannot_fill_reported_pages(self) -> None:
+        result, *_ = self._run(
+            self._site_page(),
+            [_pager(2, 3) + _card_items([1, 2])],
+            advance=[("advanced", _card_items([4]))],
+            max_pages=20,
+            want_complete=True,
+        )
+        self.assertFalse(result.complete)
+        self.assertEqual(result.stop_reason, "count_mismatch")
+
+    def test_collect_switches_to_site_larger_page_size_first(self) -> None:
+        result, adv, _, sw = self._run(
+            self._site_page(),
+            [
+                _pager(65, 3) + _card_items([1, 2, 3]),
+                _pager(20, 10) + _card_items(list(range(1, 11))),
+            ],
+            advance=[("advanced", _card_items(list(range(11, 21))))],
+            switch=lambda page, size, **_: 10,
+            max_pages=2,
+        )
+        sw.assert_called_once()
+        self.assertEqual(sw.call_args.args[1], 3)
+        self.assertEqual((result.page_size_actual, result.total_pages), (10, 20))
+        self.assertEqual((result.first_page_hit_count, len(result.hits)), (10, 20))
+        self.assertEqual((result.stop_reason, result.complete), ("max_pages", False))
+        self.assertEqual(result.pages_remaining, 18)
+
+    def test_collect_replays_when_pager_cannot_advance_but_site_reports_more(self) -> None:
+        result, adv, rep, _ = self._run(
+            self._site_page(),
+            [_pager(4, 3) + _card_items([1, 2, 3])],
+            advance=[("last_page", "")],
+            replay=[
+                ("advanced", _card_items([4, 5, 6])),
+                ("advanced", _card_items([7, 8, 9])),
+                ("advanced", _card_items([10])),
+            ],
+            max_pages=20,
+            want_complete=True,
+        )
+        self.assertTrue(result.complete)
+        self.assertEqual((result.pages_scanned, len(result.hits)), (4, 10))
+        self.assertEqual(adv.call_count, 1)
+        calls = [(c.kwargs["page_num"], c.kwargs["search_after"]) for c in rep.call_args_list]
+        self.assertEqual(
+            calls,
+            [
+                (2, "20260825;2026101234003"),
+                (3, "20260822;2026101234006"),
+                (4, "20260819;2026101234009"),
+            ],
+        )
+
+    def test_collect_does_not_replay_when_site_keyset_differs(self) -> None:
+        result, _, rep, _ = self._run(
+            self._site_page(site_key="20990101;000"),
+            [_pager(65, 3) + _card_items([1, 2, 3])],
+            advance=[("advanced", _card_items([4, 5, 6])), ("http_400", "")],
+            max_pages=5,
+        )
+        rep.assert_not_called()
+        self.assertEqual((result.stop_reason, result.pages_scanned), ("http_400", 2))
+        self.assertFalse(result.complete)
+
+    def test_collect_stops_without_replay_when_keyset_unavailable(self) -> None:
+        result, _, rep, _ = self._run(
+            self._site_page(),
+            [_pager(65, 3) + _card_items([1, 2, 3], dated=False)],
+            advance=[("http_400", "")],
+            max_pages=5,
+        )
+        rep.assert_not_called()
+        self.assertEqual((result.stop_reason, result.complete), ("http_400", False))
+        self.assertEqual(result.pages_remaining, 64)
 
     def test_collect_first_page_reads_total_pages_and_actual_size(self) -> None:
         page = MagicMock()
@@ -323,24 +622,47 @@ class PaginationTests(unittest.TestCase):
         self.assertEqual(result.pages_remaining, 60)
         self.assertEqual(result.hit_count_estimate, 60 * 3)
 
-    def test_collect_complete_rebudgets_to_total_pages(self) -> None:
+    def test_missing_next_control_does_not_finish_reported_pages(self) -> None:
         page = MagicMock()
         page.title.return_value = "专利查询结果展示"
         page.evaluate.side_effect = Exception("use html pager")
         html = """
-        <span class="page_total">共 61 页, 到第</span>
+        <span class="page_total">共 65 页, 到第</span>
         <input id="pageSize" value="3" />
         <div class="overview-default"><div class="item"><h1 class="title">专利 1</h1></div></div>
         """
         with patch("cnipa_crawler._safe_page_content", return_value=html), patch(
-            "cnipa_crawler.has_next_result_page", return_value=True
-        ), patch("cnipa_crawler.advance_to_next_result_page", return_value="stalled"):
-            result = collect_result_pages(
-                page,
-                max_pages=20,
-                want_complete=True,
-                cfg=self._pager_cfg(),
-            )
+            "cnipa_crawler.has_next_result_page", return_value=False
+        ):
+            result = collect_result_pages(page, max_pages=1, cfg=self._pager_cfg())
+        self.assertFalse(result.complete)
+        self.assertEqual(result.stop_reason, "max_pages")
+        self.assertEqual(result.total_pages, 65)
+        self.assertEqual(result.pages_scanned, 1)
+        self.assertEqual(result.pages_remaining, 64)
+
+    def test_failed_replay_stays_incomplete_while_site_reports_more(self) -> None:
+        result, adv, rep, _ = self._run(
+            self._site_page(),
+            [_pager(65, 3) + _card_items([1, 2, 3])],
+            advance=[("last_page", "")],
+            replay=[("http_400", "")],
+            max_pages=5,
+        )
+        self.assertEqual(rep.call_count, 1)
+        self.assertFalse(result.complete)
+        self.assertEqual(result.stop_reason, "http_400")
+        self.assertEqual(result.pages_scanned, 1)
+        self.assertEqual(result.pages_remaining, 64)
+
+    def test_collect_complete_rebudgets_to_total_pages(self) -> None:
+        result, *_ = self._run(
+            self._site_page(),
+            [_pager(61, 3) + '<div class="overview-default"><div class="item"><h1 class="title">专利 1</h1></div></div>'],
+            advance=[("stalled", "")],
+            max_pages=20,
+            want_complete=True,
+        )
         self.assertFalse(result.complete)
         self.assertEqual(result.stop_reason, "stalled")
         self.assertEqual(result.total_pages, 61)
@@ -635,6 +957,27 @@ class CompletenessNoteTests(unittest.TestCase):
             "共 61 页，本次上限 20，还剩 41 页未翻",
         )
 
+    def test_count_mismatch_and_repeat_never_read_as_nothing_left(self) -> None:
+        mismatch = completeness_note(
+            complete=False,
+            total_pages=65,
+            pages_scanned=65,
+            page_budget=65,
+            pages_remaining=0,
+            stop_reason="count_mismatch",
+        )
+        self.assertIn("对不上", mismatch)
+        self.assertNotIn("还剩 0 页", mismatch)
+        repeated = completeness_note(
+            complete=False,
+            total_pages=65,
+            pages_scanned=4,
+            page_budget=65,
+            pages_remaining=61,
+            stop_reason="repeated_page",
+        )
+        self.assertIn("停在第 4 页", repeated)
+
     def test_falls_back_to_next_page_without_total(self) -> None:
         self.assertEqual(
             completeness_note(
@@ -816,7 +1159,7 @@ class LiveCnipaSearchTests(unittest.TestCase):
         self._assert_has_hits(self._search(fields), fields)
 
     def test_live_multipage(self) -> None:
-        # 发明人样例命中多页；用真实「下页」覆盖翻页，不用宽分类号以免回退 fetch 400
+        # 发明人样例命中多页；走站点自己的「下页」，第 2 页必须是新记录且接在第 1 页之后
         fields = {"inventor": SAMPLE_INVENTOR}
         result = self._search(fields, max_pages=SAMPLE_MAX_PAGES_MULTI)
         self._assert_has_hits(result, fields)
@@ -825,6 +1168,10 @@ class LiveCnipaSearchTests(unittest.TestCase):
             SAMPLE_MAX_PAGES_MULTI,
             f"未翻到多页 stop={result.stop_reason} pages={result.pages_scanned}",
         )
+        keys = [hit.pub_number or hit.application_number for hit in result.hits]
+        self.assertEqual(len(keys), len(set(keys)))
+        self.assertGreater(len(result.hits), result.first_page_hit_count or 0)
+        self.assertFalse(result.complete and result.pages_scanned < (result.total_pages or 0))
 
 
 if __name__ == "__main__":

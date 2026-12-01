@@ -134,6 +134,7 @@ def completeness_note(
     page_budget: int | None,
     pages_remaining: int | None = None,
     has_next: bool | None = None,
+    stop_reason: str | None = None,
 ) -> str:
     """门禁用总页数说话：没采到总页数时只谈「下页」，采到了才谈全部/剩余页。"""
     remaining = pages_remaining
@@ -143,6 +144,16 @@ def completeness_note(
         if total_pages is not None:
             return f"已翻完全部分页（共 {total_pages} 页）"
         return "已翻到末页（没有「下页」）"
+    if stop_reason == "count_mismatch":
+        return (
+            f"已翻到第 {pages_scanned} 页，但条数与「共 {total_pages} 页」对不上，"
+            "可能漏页或漏解析，不得将本次结果表述为完整清单"
+        )
+    if stop_reason == "repeated_page":
+        return (
+            f"第 {pages_scanned + 1} 页拿回了已有记录，停在第 {pages_scanned} 页，"
+            "不得将本次结果表述为完整清单"
+        )
     if total_pages is not None:
         leftover = remaining if remaining is not None else max(0, int(total_pages) - int(pages_scanned))
         if page_budget is not None and int(page_budget) < int(total_pages):
@@ -328,6 +339,7 @@ def main(argv: list[str] | None = None) -> int:
             pages_scanned=search.pages_scanned,
             page_budget=search.page_budget,
             pages_remaining=search.pages_remaining,
+            stop_reason=search.stop_reason,
         ),
         "candidate_count": len(search.hits),
         "matched_count": len(matched),
@@ -366,6 +378,7 @@ def main(argv: list[str] | None = None) -> int:
                 page_budget=search.page_budget,
                 pages_remaining=search.pages_remaining,
                 has_next=True,
+                stop_reason=search.stop_reason,
             ),
             file=sys.stderr,
             flush=True,

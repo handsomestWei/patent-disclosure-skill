@@ -20,9 +20,13 @@ from typing import Any
 
 from stdio_utf8 import ensure_utf8_stdio
 
+# Chrome 154 起默认开「平衡模式」HTTPS 优先：打开公布站等 http 站点时先弹浏览器级提示框，
+# Playwright 侧表现为 net::ERR_BLOCKED_BY_CLIENT，页面里没有可点的按钮。
+# Chrome 会合并多份 --disable-features；重复写 Playwright 已关的项会让无界面启动超时，只写新增项。
 LAUNCH_ARGS = [
     "--disable-blink-features=AutomationControlled",
     "--no-sandbox",
+    "--disable-features=HttpsFirstBalancedMode,HttpsFirstBalancedModeAutoEnable",
 ]
 
 # 自动探测顺序：本机 Chrome、本机 Edge，最后才是 Playwright 自带 Chromium

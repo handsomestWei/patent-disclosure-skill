@@ -18,7 +18,8 @@ page_delay_ms: 800
 http_error_retries: 2
 http_error_backoff_ms: 1500
 
-# 仅当页面探测不到 #pageSize /「每页 N 条」时回退（站点当前默认常为 3）
+# 仅当页面探测不到 #pageSize /「每页 N 条」时回退（站点当前默认常为 3）。
+# 需要翻页时脚本会先切到站点「每页 N 条」的最大档（目前 10），不受这里影响。
 page_size: 3
 
 # 海外检索（gp_search.py → Google Patents）。不重试：遇 429 / 503 / 拦截页即结束本轮。
