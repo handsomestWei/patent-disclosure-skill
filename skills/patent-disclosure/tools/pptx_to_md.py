@@ -48,9 +48,10 @@ def _shape_text(shape) -> str:
         for row in shape.table.rows:
             cells = []
             for cell in row.cells:
-                cells.append((cell.text or "").strip().replace("\n", " "))
+                cells.append((cell.text or "").strip().replace("\n", " ").replace("|", "\\|"))
             rows.append("| " + " | ".join(cells) + " |")
         if rows:
+            rows.insert(1, "| " + " | ".join(["---"] * len(shape.table.columns)) + " |")
             return "\n".join(rows)
     return ""
 
