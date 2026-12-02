@@ -43,6 +43,6 @@
 
 用户明确采纳某一份草稿（「用这一稿 / 出 Word / 可以定稿 / 采纳」）→ **`Read`** `assets/opinion_statement.md`，写成 `outputs/oa/{案件}/{会话}/意见陈述_{时间戳}.md` 后跑本包 `tools/emit_opinion_docx.py`。递交稿只写给审查员：不写内部策略分、`case_id`、对照表或 `Fk`。
 
-新颖性/创造性且通知书列了对比文件时，出草稿后用本包 `write_intake.py` / `emit_chart.py` 把对照表写到同一会话目录。表留在 xlsx，不写入陈述正文。
+新颖性/创造性且通知书列了对比文件时，出草稿后用本包 `write_intake.py` / `emit_chart.py` 把对照表写到同一会话目录。表留在 html，不写入陈述正文。
 
 摘要之后按 **`skills/patent-oa/prompts/soft_nudge.md`** 决定是否在对话末尾加库厚度提示（至多 2 句；不入草稿正文）。

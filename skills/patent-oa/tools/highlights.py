@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-# 图例/对应片段：高亮色号用于加粗彩色字（Excel）；bg 给 HTML 底纹
+# 图例/对应片段：bg 给 HTML 底纹，fg 给下划线
 PALETTE: list[dict[str, str]] = [
     {"id": "H1", "bg": "BFDBFE", "fg": "2563EB", "name": "蓝"},
     {"id": "H2", "bg": "A5F3FC", "fg": "0891B2", "name": "青"},
@@ -15,9 +15,11 @@ PALETTE: list[dict[str, str]] = [
     {"id": "H6", "bg": "FEF08A", "fg": "CA8A04", "name": "黄"},
     {"id": "H7", "bg": "DDD6FE", "fg": "7C3AED", "name": "紫"},
     {"id": "H8", "bg": "FECACA", "fg": "DC2626", "name": "红"},
+    {"id": "H9", "bg": "99F6E4", "fg": "0D9488", "name": "翠绿"},
+    {"id": "H10", "bg": "F5D0FE", "fg": "C026D3", "name": "品红"},
+    {"id": "H11", "bg": "D9F99D", "fg": "65A30D", "name": "嫩绿"},
+    {"id": "H12", "bg": "C7D2FE", "fg": "4F46E5", "name": "靛蓝"},
 ]
-# 须与 xlsx_minimal._styles_xml 中新增的 8 个 cellXf 起点一致
-HIGHLIGHT_XF_BASE = 23
 
 _CJK = r"[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]"
 _CJK_PUNCT = r"[，。、；：！？,.．]"
@@ -36,10 +38,6 @@ def palette_index(hid: str) -> int:
         if item["id"] == key:
             return i
     return 0
-
-
-def highlight_style(hid: str) -> int:
-    return HIGHLIGHT_XF_BASE + palette_index(hid)
 
 
 def strength_label(token: str) -> str:
@@ -268,25 +266,6 @@ def runs_to_html(runs: list[tuple[str, str | None]], highlights: list[dict[str, 
 
 def paint_html(text: str, highlights: list[dict[str, str]], *, side: str) -> str:
     return runs_to_html(paint_runs(text, highlights, side=side), highlights)
-
-
-def runs_to_xlsx(runs: list[tuple[str, str | None]], highlights: list[dict[str, str]]) -> list[tuple[str, str | None]]:
-    """对应片段：高亮色加粗。Excel 无法做局部底纹。"""
-    colors = {h["id"]: h for h in highlights}
-    out: list[tuple[str, str | None]] = []
-    for chunk, hid in runs:
-        if not chunk:
-            continue
-        rgb = None
-        if hid:
-            h = colors.get(hid)
-            if h is None:
-                key = hid.split("_")[0]
-                h = next((item for item in highlights if item["id"].split("_")[0] == key), None)
-            if h and h.get("fg"):
-                rgb = "FF" + str(h["fg"]).replace("#", "")
-        out.append((chunk, rgb))
-    return out
 
 
 _CLIP_BREAKS = set("，。；、；,.;!?！？：:")

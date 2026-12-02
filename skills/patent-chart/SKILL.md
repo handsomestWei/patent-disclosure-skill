@@ -22,13 +22,13 @@ user-invocable: false
 
 **先 `Read` `prompts/guardrails.md`，再 `Read` `prompts/intake.md`。**
 
-派工必须先 `Read` 对方 `SKILL.md`，再按其流程跑**该包** `tools/`。解读包被对照表派工时：Obsidian 未就绪则降级 `outputs/patent_reader/`；默认把从属权也拆进 `claim_features.json`。
+派工必须先 `Read` 对方 `SKILL.md`，再按其流程跑**该包** `tools/`。解读包被对照表派工时：Obsidian 未就绪则降级 `outputs/patent_reader/`；`claim_features.json` 仍拆从权，**填格默认只写入独权行**，用户点名连从权再加行。
 
 1. `prompts/guardrails.md` → `intake.md`（先 `--alloc`；三件套不齐只提问。收齐并 `INTAKE_OK:1` 后才分析）
 2. 缺 `claim_features.json` 或对照专利的 `description_paragraphs.json` → **`Read` `skills/patent-reader/SKILL.md`**。对照表只要这两份文件（从属权也拆进特征行）。不写通俗笔记、不入库、不裁附图。全文 PDF 用解读包 `fetch_patent_pdf.py`。下不来就请用户给 PDF。
 3. 用户允许补 D 且有空格 → **`Read` `skills/patent-search/SKILL.md`**，再按其 `covers_rank.md` 出旁路
 4. `prompts/fill_chart.md` 填格（跨列同色、书面对应说明、完整摘录）
-5. `python skills/patent-chart/tools/emit_chart.py --json <payload.json> --into <INTAKE_DIR>`
+5. `python skills/patent-chart/tools/emit_chart.py --json <payload.json> --into <INTAKE_DIR>`（默认请求一次 GitHub 写 star 数；离线加 `--offline`）
 6. 交付末块 **`Read` `prompts/delivery_confirm.md`**
 
 ## 护栏
@@ -37,4 +37,4 @@ user-invocable: false
 
 ## 产出物
 
-`outputs/patent-chart/{案件}/{会话}/`：**`intake.json`**（本轮输入归档）+ **`对照表-{场景}-{时间戳}.xlsx`**（主交付）+ **`chart.json`**（机读底稿）。xlsx 固定含总览 / 对照表 / 明细 / 图例；`invalidity` 加「路径备忘」，`fto` 加「风险清单」，`infringement` 加「证据缺口」，`oa` 加「驳回映射」。对话末块标题 **交付后请确认**。
+`outputs/patent-chart/{案件}/{会话}/`：**`intake.json`**（本轮输入归档）+ **`对照表-{场景}-{时间戳}.html`**（主交付，单文件，双击即开）+ **`chart.json`**（机读底稿）。HTML 含对照表 / 总览 / 权项读法 / 图例；`invalidity` 加「路径备忘」，`fto` 加「风险清单」，`infringement` 加「证据缺口」，`oa` 加「驳回映射」。不出 Excel。对话末块标题 **交付后请确认**。

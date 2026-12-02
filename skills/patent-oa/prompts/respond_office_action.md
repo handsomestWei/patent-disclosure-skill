@@ -104,7 +104,7 @@ python skills/patent-oa/tools/search_cases.py --pdf path/to/office_action.pdf \
 形式缺陷、清楚性、无对比文件：**跳过**。有 D 号的实体缺陷才做。
 
 1. 对照表与草稿写进**同一会话目录** `outputs/oa/{案件}/{会话}/`。  
-2. 导出用本包副本 `write_intake.py`、`emit_chart.py`（同目录还有 `highlights.py`、`xlsx_minimal.py`）。改对照包时覆盖本包同名文件。  
+2. 导出用本包副本 `write_intake.py`、`emit_chart.py`（同目录还有 `highlights.py` 与 `html/` 模板）。改对照包时覆盖本包同名文件。  
 3. 三件套已在通知书或本申请里：直接写入 intake。  
 4. 写入 intake 并导出：
 
@@ -113,15 +113,15 @@ python skills/patent-oa/tools/write_intake.py --into {OA会话目录} --json {in
 python skills/patent-oa/tools/emit_chart.py --json {OA会话目录}/_payload.json --into {OA会话目录}
 ```
 
-5. payload：`scene` 固定 `oa`；`rejections` 每条含 `item`（如第1条）、`statute`、`feature_ids`、`column_ids`、`examiner_view`（摘审查员原意）。xlsx 自动加「驳回映射」页。  
-6. 对照表、`Fk`、覆盖强弱只留在 xlsx。意见陈述草稿和 Word 不写这些。对话摘要只给 xlsx 路径。
+5. payload：`scene` 固定 `oa`；`rejections` 每条含 `item`（如第1条）、`statute`、`feature_ids`、`column_ids`、`examiner_view`（摘审查员原意）。html 自动加「驳回映射」页签。  
+6. 对照表、`Fk`、覆盖强弱只留在 html。意见陈述草稿和 Word 不写这些。对话摘要只给 html 路径。
 
 ### 5. 事后摘要（简短，不挡流程）
 
 草稿落盘后，对话里只给一段摘要（约十行内）。至少包括：
 
 - 本稿路径与各条主策略（及是否因分差≥15 才改选缩权）  
-- 若做了对照表：xlsx 路径（驳回映射在表内，不贴进对话）  
+- 若做了对照表：html 路径（驳回映射在表内，不贴进对话）  
 - 同点比较过的其他路：稳妥分/保范围分（标明**相对分，非授权率**）各一句  
 - 命中案例 `case_id`（若有）  
 - **本稿为内部草稿，须复核后递交**  

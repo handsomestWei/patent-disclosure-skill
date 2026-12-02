@@ -1,41 +1,30 @@
 # -*- coding: utf-8 -*-
-"""对照表落盘：对照表-{场景}-{时间戳}.xlsx 主交付 + chart.json 底稿。不出 yaml/md，不出 html 工作面、不出 docx。"""
+"""对照表落盘：对照表-{场景}-{时间戳}.html 主交付 + chart.json 底稿。
+
+单文件 HTML：样式、脚本、数据全部内联；不连网、不起服务，双击即开。
+不出 xlsx / yaml / md / docx。仓库 star 在生成时取一次写进文件。
+"""
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import re
 import sys
+import urllib.request
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from highlights import (
-    PALETTE,
     clip_needles,
     clip_quote,
     ensure_highlights,
     format_analysis,
     normalize_highlights,
     paint_runs,
-    runs_to_xlsx,
     strength_label,
     tidy_cjk_wrap,
-)
-from xlsx_minimal import (
-    HEATMAP,
-    QUOTE_TINT,
-    S_CLAIM_NO,
-    S_FEATURE,
-    S_LABEL,
-    S_LINK,
-    S_MID,
-    S_NONE,
-    S_WEAK,
-    S_WRAP,
-    S_ZEBRA,
-    STRENGTH_BADGE,
-    write_workbook,
 )
 
 STRENGTHS = ("强", "中", "弱", "无")
@@ -48,7 +37,6 @@ SCENE_ZH = {
     "patentability": "可专利性",
     "oa": "审查答复",
 }
-# 文件名用，避开 / 空格
 SCENE_FILE = {
     "invalidity": "无效对照",
     "fto": "FTO初筛",
@@ -57,7 +45,48 @@ SCENE_FILE = {
     "patentability": "可专利性",
     "oa": "审查答复",
 }
+SCENE_KIND = {
+    "patentability": "patent",
+    "invalidity": "patent",
+    "oa": "patent",
+    "fto": "product",
+    "infringement": "product",
+    "sep": "standard",
+}
+STRENGTH_RANK = {"强": 3, "中": 2, "弱": 1, "无": 0}
+RISK_FROM_STRENGTH = {"强": "高", "中": "中", "弱": "低", "无": "未见"}
+REPO_SLUG = "handsomestWei/patent-disclosure-skill"
+CONCEPT_PALETTE = [
+    ("BFDBFE", "2563EB"),
+    ("A5F3FC", "0891B2"),
+    ("FED7AA", "EA580C"),
+    ("BBF7D0", "16A34A"),
+    ("FECDD3", "E11D48"),
+    ("FEF08A", "CA8A04"),
+    ("DDD6FE", "7C3AED"),
+    ("FECACA", "DC2626"),
+    ("99F6E4", "0D9488"),
+    ("F5D0FE", "C026D3"),
+    ("D9F99D", "65A30D"),
+    ("C7D2FE", "4F46E5"),
+]
+SECTION_HEADS = ("技术领域", "背景技术", "发明内容", "实用新型内容", "附图说明", "具体实施方式")
 _STAMP_IN_NAME = re.compile(r"(\d{8}-\d{6}(?:-\d+)?)$")
+_PARA_TAG = re.compile(r"\[(\d{4})\]")
+_CLAIM_REF = re.compile(r"根据权利要求\s*(\d+)")
+_NON_ASCII_NL = re.compile(r"(?<=[^\x00-\x7F])\n|\n(?=[^\x00-\x7F])")
+HERE = Path(__file__).resolve().parent
+HTML_DIR = HERE / "html"
+NONE_ANALYSIS = (
+    "对应：对照材料未见该限定。\n"
+    "差别：该特征未记载。\n"
+    "依据：已核对照原文。"
+)
+
+DISCLAIMER = (
+    "本对照表是特征—证据底稿，**不构成法律意见**，"
+    "不构成无效、侵权、自由实施或可专利性结论。重大决策请咨询专利代理师或律师。"
+)
 
 
 def _file_stamp(folder: Path, fallback: str) -> str:
@@ -65,15 +94,9 @@ def _file_stamp(folder: Path, fallback: str) -> str:
     return found.group(1) if found else fallback
 
 
-def chart_xlsx_name(chart: dict[str, Any], stamp: str) -> str:
+def chart_html_name(chart: dict[str, Any], stamp: str) -> str:
     scene = SCENE_FILE.get(str(chart.get("scene") or ""), "对照")
-    return f"对照表-{scene}-{stamp}.xlsx"
-
-
-DISCLAIMER = (
-    "本对照表是特征—证据底稿，**不构成法律意见**，"
-    "不构成无效、侵权、自由实施或可专利性结论。重大决策请咨询专利代理师或律师。"
-)
+    return f"对照表-{scene}-{stamp}.html"
 
 
 def default_output_dir(start: Path | None = None) -> Path:
@@ -83,6 +106,17 @@ def default_output_dir(start: Path | None = None) -> Path:
         if (parent / ".git").exists() or (parent / "outputs").is_dir():
             return parent / "outputs" / "patent-chart"
     return Path.cwd() / "outputs" / "patent-chart"
+
+
+def repo_root(start: Path | None = None) -> Path:
+    here = (start or Path(__file__).resolve()).resolve()
+    cursor = here if here.is_dir() else here.parent
+    for parent in [cursor, *cursor.parents]:
+        if (parent / ".git").exists() and (parent / "skills").is_dir():
+            return parent
+        if (parent / "outputs").is_dir() and (parent / "skills").is_dir():
+            return parent
+    return Path.cwd()
 
 
 def _yaml_scalar(value: Any) -> str:
@@ -161,10 +195,61 @@ def _normalize_rejections(raw: dict[str, Any]) -> list[dict[str, Any]]:
     return items
 
 
+def _needs_review(scene: str, token: str) -> bool:
+    return scene in ("fto", "infringement") and token == "强"
+
+
+def _normalize_claim_tree(raw: dict[str, Any], features: list[dict[str, Any]]) -> dict[str, Any]:
+    nodes: list[dict[str, Any]] = []
+    tree = raw.get("claim_tree") if isinstance(raw.get("claim_tree"), dict) else {}
+    for item in tree.get("nodes") or []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            number = int(item.get("number"))
+        except (TypeError, ValueError):
+            continue
+        parent_raw = item.get("parent")
+        parent: int | None
+        try:
+            parent = int(parent_raw) if parent_raw not in (None, "", 0, "0") else None
+        except (TypeError, ValueError):
+            parent = None
+        if parent == number:
+            parent = None
+        independent = item.get("is_independent")
+        nodes.append(
+            {
+                "number": number,
+                "is_independent": bool(independent) if independent is not None else parent is None,
+                "parent": parent,
+            }
+        )
+    if nodes:
+        return {"nodes": nodes}
+    by_claim: dict[int, str] = {}
+    for feat in features:
+        try:
+            no = int(feat.get("claim_no") or 0)
+        except (TypeError, ValueError):
+            continue
+        if no and no not in by_claim:
+            by_claim[no] = str(feat.get("text") or "")
+    inferred = []
+    for no, text in sorted(by_claim.items()):
+        match = _CLAIM_REF.search(text)
+        parent = int(match.group(1)) if match else None
+        if parent == no or parent not in by_claim:
+            parent = None
+        inferred.append({"number": no, "is_independent": parent is None, "parent": parent})
+    return {"nodes": inferred}
+
+
 def normalize_chart(raw: dict[str, Any]) -> dict[str, Any]:
     scene = str(raw.get("scene") or "patentability").strip().lower()
     if scene not in SCENES:
         scene = "patentability"
+    default_kind = SCENE_KIND.get(scene, "patent")
     features = []
     for item in raw.get("features") or []:
         if not isinstance(item, dict):
@@ -180,12 +265,15 @@ def normalize_chart(raw: dict[str, Any]) -> dict[str, Any]:
     for item in raw.get("columns") or []:
         if not isinstance(item, dict):
             continue
+        kind = str(item.get("kind") or default_kind).strip() or default_kind
         columns.append(
             {
                 "id": str(item.get("id") or "").strip(),
-                "label": str(item.get("label") or item.get("pub_number") or "").strip(),
-                "pub_number": str(item.get("pub_number") or "").strip(),
-                "source_url": str(item.get("source_url") or "").strip(),
+                "label": str(item.get("label") or item.get("pub_number") or item.get("name") or "").strip(),
+                "pub_number": str(item.get("pub_number") or item.get("name") or "").strip(),
+                "source_url": str(item.get("source_url") or item.get("url") or "").strip(),
+                "kind": kind if kind in ("patent", "product", "standard") else default_kind,
+                "path": str(item.get("path") or "").strip(),
             }
         )
     cells = []
@@ -196,6 +284,9 @@ def normalize_chart(raw: dict[str, Any]) -> dict[str, Any]:
         if strength not in STRENGTHS:
             strength = "无"
         risk = RISK_FROM_STRENGTH.get(strength, "未见") if scene in ("fto", "infringement") else ""
+        analysis = format_analysis(str(item.get("analysis") or ""))
+        if strength == "无" and not analysis:
+            analysis = NONE_ANALYSIS
         cells.append(
             {
                 "feature_id": str(item.get("feature_id") or "").strip(),
@@ -204,7 +295,7 @@ def normalize_chart(raw: dict[str, Any]) -> dict[str, Any]:
                 "risk": risk,
                 "review_required": _needs_review(scene, strength),
                 "quote": tidy_cjk_wrap(str(item.get("quote") or "").strip()),
-                "analysis": format_analysis(str(item.get("analysis") or "")),
+                "analysis": analysis,
                 "source_url": str(item.get("source_url") or "").strip(),
                 "desc_para": str(item.get("desc_para") or "").strip(),
                 "covered": _list_str(item.get("covered")),
@@ -219,12 +310,14 @@ def normalize_chart(raw: dict[str, Any]) -> dict[str, Any]:
         "left": {
             "pub_number": str(left.get("pub_number") or "").strip(),
             "features_path": str(left.get("features_path") or "").strip(),
+            "title": str(left.get("title") or "").strip(),
         },
         "features": features,
         "columns": columns,
         "cells": cells,
         "rejections": _normalize_rejections(raw),
         "highlights": normalize_highlights(raw.get("highlights")),
+        "claim_tree": _normalize_claim_tree(raw, features),
         "disclaimer": DISCLAIMER,
     }
     return ensure_highlights(chart)
@@ -242,6 +335,15 @@ def _hls_for(chart: dict[str, Any], cell: dict | None) -> list[dict[str, str]]:
     if cell:
         base.extend(cell.get("highlights") or [])
     return base
+
+
+def _cite(cell: dict) -> str:
+    if cell.get("cite"):
+        return str(cell["cite"])
+    para = cell.get("desc_para") or ""
+    if para:
+        return f"说明书 [{para}]"
+    return ""
 
 
 def _para_tag(cell: dict) -> str:
@@ -283,15 +385,6 @@ def _quote_preview(chart: dict[str, Any], feat: dict, cell: dict) -> str:
     return clipped
 
 
-def _cite(cell: dict) -> str:
-    if cell.get("cite"):
-        return str(cell["cite"])
-    para = cell.get("desc_para") or ""
-    if para:
-        return f"说明书 [{para}]"
-    return ""
-
-
 def _pending(chart: dict[str, Any]) -> list[str]:
     cmap = _cell_map(chart)
     pending: list[str] = []
@@ -307,339 +400,10 @@ def _pending(chart: dict[str, Any]) -> list[str]:
     return pending
 
 
-STRENGTH_RANK = {"强": 3, "中": 2, "弱": 1, "无": 0}
-RISK_FROM_STRENGTH = {"强": "高", "中": "中", "弱": "低", "无": "未见"}
-RISK_BADGE = {"高": S_WEAK, "中": S_MID, "低": S_NONE, "未见": S_NONE}
-
-
-def _needs_review(scene: str, token: str) -> bool:
-    return scene in ("fto", "infringement") and token == "强"
-
-
-def _claim_groups(chart: dict[str, Any]) -> list[tuple[str, list[dict]]]:
-    groups: list[tuple[str, list[dict]]] = []
-    index: dict[str, list[dict]] = {}
-    for feat in chart.get("features") or []:
-        key = str(feat.get("claim_no") or "")
-        if key not in index:
-            index[key] = []
-            groups.append((key, index[key]))
-        index[key].append(feat)
-    return groups
-
-
-def _tokens_for_claim(
-    feats: list[dict], col: dict[str, Any], cmap: dict[tuple[str, str], dict]
-) -> list[str]:
-    tokens = []
-    for feat in feats:
-        cell = cmap.get((feat["feature_id"], col["id"])) or {}
-        tokens.append(cell.get("strength") or "无")
-    return tokens
-
-
-def _cite_cell(cell: dict[str, Any], col: dict[str, Any]) -> dict[str, Any]:
-    cite = _cite(cell)
-    url = cell.get("source_url") or col.get("source_url") or ""
-    label = cite or ("打开来源" if url else "—")
-    return {
-        "v": cite or url or "—",
-        "s": S_LINK if url else S_WRAP,
-        "link": url or None,
-        "label": label,
-    }
-
-
-def _scene_sheet(chart: dict[str, Any], anchors: dict[tuple[str, str], int]) -> dict[str, Any] | None:
-    scene = chart.get("scene") or ""
-    cols = chart.get("columns") or []
-    cmap = _cell_map(chart)
-    features = chart.get("features") or []
-    if scene == "invalidity":
-        rows: list[list[Any]] = []
-        for feat in features:
-            fid = feat["feature_id"]
-            covered: list[str] = []
-            uncovered: list[str] = []
-            best = "无"
-            best_cell: dict[str, Any] = {}
-            best_col: dict[str, Any] = cols[0] if cols else {}
-            for col in cols:
-                cell = cmap.get((fid, col["id"])) or {}
-                token = cell.get("strength") or "无"
-                tag = f"{col['label'] or col['id']}（{strength_label(token)}）"
-                if token in ("强", "中"):
-                    covered.append(tag)
-                else:
-                    uncovered.append(tag)
-                if STRENGTH_RANK.get(token, 0) > STRENGTH_RANK.get(best, 0):
-                    best = token
-                    best_cell = cell
-                    best_col = col
-            loc_row = anchors.get((fid, best_col.get("id") or ""), 4) if best_col else 4
-            rows.append(
-                [
-                    {"v": fid, "s": S_FEATURE},
-                    {"v": str(feat.get("claim_no") or ""), "s": S_CLAIM_NO},
-                    {"v": feat.get("text") or "", "s": S_WRAP},
-                    {"v": "；".join(covered) or "—", "s": S_WRAP},
-                    {"v": "；".join(uncovered) or "—", "s": S_WRAP},
-                    {"v": strength_label(best), "s": STRENGTH_BADGE.get(best, S_NONE)},
-                    _cite_cell(best_cell, best_col),
-                    {
-                        "v": "查看摘录",
-                        "s": S_LINK,
-                        "loc": f"'明细'!A{loc_row}",
-                        "label": "查看摘录",
-                    },
-                ]
-            )
-        for claim_no, feats in _claim_groups(chart):
-            for col in cols:
-                tokens = _tokens_for_claim(feats, col, cmap)
-                if tokens and all(token in ("强", "中") for token in tokens):
-                    reading = "单篇路径：该文献对该权每个特征均为很强或中等，仍须人核能否单独使用"
-                else:
-                    reading = "缺格：该文献不能单独打该权。已覆盖的特征只说明特征级公开，组合路径须另核"
-                rows.append(
-                    [
-                        {"v": f"权{claim_no}" if claim_no else "权项", "s": S_LABEL},
-                        {"v": claim_no, "s": S_CLAIM_NO},
-                        {"v": reading, "s": S_WRAP},
-                        {"v": col.get("label") or col.get("id") or "", "s": S_WRAP},
-                        {"v": "—", "s": S_WRAP},
-                        {"v": "—", "s": S_WRAP},
-                        {"v": "—", "s": S_WRAP},
-                        {"v": "—", "s": S_WRAP},
-                    ]
-                )
-        return {
-            "name": "路径备忘",
-            "title": "无效对照 · 覆盖路径（不是无效结论）",
-            "subtitle": "特征行：很强/中等记入已覆盖。页末按权项：缺任一格则该文献不能单独打该权。不构成法律意见。",
-            "headers": ["特征", "权号", "权要原文", "已覆盖", "未覆盖", "最强", "出处", "明细"],
-            "rows": rows,
-            "widths": [9, 7, 36, 28, 28, 12, 28, 12],
-            "row_height": 28,
-            "tab": "7C3AED",
-            "freeze": True,
-        }
-    if scene == "fto":
-        rows = []
-        for feat in features:
-            fid = feat["feature_id"]
-            for col in cols:
-                cell = cmap.get((fid, col["id"])) or {}
-                token = cell.get("strength") or "无"
-                risk = RISK_FROM_STRENGTH.get(token, "未见")
-                loc_row = anchors.get((fid, col["id"]), 4)
-                review = "须人审" if _needs_review("fto", token) else "—"
-                rows.append(
-                    [
-                        {"v": fid, "s": S_FEATURE},
-                        {"v": str(feat.get("claim_no") or ""), "s": S_CLAIM_NO},
-                        {"v": feat.get("text") or "", "s": S_WRAP},
-                        {"v": col["label"] or col["id"], "s": S_WRAP},
-                        {"v": strength_label(token), "s": STRENGTH_BADGE.get(token, S_NONE)},
-                        {"v": risk, "s": RISK_BADGE.get(risk, S_NONE)},
-                        {"v": review, "s": S_WEAK if review == "须人审" else S_WRAP},
-                        {"v": "；".join(cell.get("missing") or []) or "—", "s": S_WRAP},
-                        _cite_cell(cell, col),
-                        {
-                            "v": "查看摘录",
-                            "s": S_LINK,
-                            "loc": f"'明细'!A{loc_row}",
-                            "label": "查看摘录",
-                        },
-                    ]
-                )
-        for claim_no, feats in _claim_groups(chart):
-            for col in cols:
-                tokens = _tokens_for_claim(feats, col, cmap)
-                if any(token == "无" for token in tokens):
-                    reading = "缺格：该权对该方案不构成落入候选。上面单格「高」只表示该特征有对应，不是整权风险"
-                elif tokens and all(token in ("强", "中") for token in tokens):
-                    reading = "全部特征均为很强或中等：全部对应，须人审。不是自由实施结论"
-                else:
-                    reading = "无未见格，但仍有偏弱：证据未对齐，须人审后才能判断是否落入"
-                rows.append(
-                    [
-                        {"v": f"权{claim_no}" if claim_no else "权项", "s": S_LABEL},
-                        {"v": claim_no, "s": S_CLAIM_NO},
-                        {"v": reading, "s": S_WRAP},
-                        {"v": col["label"] or col["id"], "s": S_WRAP},
-                        {"v": "—", "s": S_WRAP},
-                        {"v": "—", "s": S_WRAP},
-                        {"v": "须人审" if "须人审" in reading or "全部对应" in reading else "—", "s": S_WRAP},
-                        {"v": "—", "s": S_WRAP},
-                        {"v": "—", "s": S_WRAP},
-                        {"v": "—", "s": S_WRAP},
-                    ]
-                )
-        return {
-            "name": "风险清单",
-            "title": "FTO 初筛 · 覆盖风险（不是自由实施结论）",
-            "subtitle": "单格：很强→高、中等→中、偏弱→低、未见→未见，高风险须人审。页末按权项：任一特征未见，则该权不构成落入候选。",
-            "headers": ["特征", "权号", "权要原文", "对照对象", "覆盖强弱", "风险", "人审", "缺口", "出处", "明细"],
-            "rows": rows,
-            "widths": [9, 7, 34, 16, 12, 10, 12, 28, 24, 12],
-            "row_height": 28,
-            "tab": "B91C1C",
-            "freeze": True,
-        }
-    if scene == "infringement":
-        scored: list[tuple[int, list[Any]]] = []
-        for feat in features:
-            fid = feat["feature_id"]
-            for col in cols:
-                cell = cmap.get((fid, col["id"])) or {}
-                token = cell.get("strength") or "无"
-                loc_row = anchors.get((fid, col["id"]), 4)
-                gap = "；".join(cell.get("missing") or []) or (
-                    "（未见对应原文）" if token in ("弱", "无") else "—"
-                )
-                scored.append(
-                    (
-                        STRENGTH_RANK.get(token, 0),
-                        [
-                            {"v": fid, "s": S_FEATURE},
-                            {"v": str(feat.get("claim_no") or ""), "s": S_CLAIM_NO},
-                            {"v": feat.get("text") or "", "s": S_WRAP},
-                            {"v": col["label"] or col["id"], "s": S_WRAP},
-                            {"v": strength_label(token), "s": STRENGTH_BADGE.get(token, S_NONE)},
-                            {"v": "；".join(cell.get("covered") or []) or "—", "s": S_WRAP},
-                            {"v": gap, "s": QUOTE_TINT.get(token, S_WRAP)},
-                            _cite_cell(cell, col),
-                            {
-                                "v": "查看摘录",
-                                "s": S_LINK,
-                                "loc": f"'明细'!A{loc_row}",
-                                "label": "查看摘录",
-                            },
-                        ],
-                    )
-                )
-        scored.sort(key=lambda item: item[0])
-        rows = [row for _, row in scored]
-        for claim_no, feats in _claim_groups(chart):
-            for col in cols:
-                tokens = _tokens_for_claim(feats, col, cmap)
-                if tokens and all(token == "强" for token in tokens):
-                    reading = "该权每个特征均为很强：证据齐，须人审。不是侵权结论"
-                else:
-                    reading = "缺格或偏弱是待补证据，不是不侵权"
-                rows.append(
-                    [
-                        {"v": f"权{claim_no}" if claim_no else "权项", "s": S_LABEL},
-                        {"v": claim_no, "s": S_CLAIM_NO},
-                        {"v": reading, "s": S_WRAP},
-                        {"v": col["label"] or col["id"], "s": S_WRAP},
-                        {"v": "—", "s": S_WRAP},
-                        {"v": "—", "s": S_WRAP},
-                        {"v": "—", "s": S_WRAP},
-                        {"v": "—", "s": S_WRAP},
-                        {"v": "—", "s": S_WRAP},
-                    ]
-                )
-        return {
-            "name": "证据缺口",
-            "title": "侵权 / EoU · 产品证据缺口（不是侵权结论）",
-            "subtitle": "弱格与未见排在前面，是待补证据，不是不侵权。仅当该权全部特征均为很强，页末才写「证据齐，须人审」。",
-            "headers": ["特征", "权号", "权要原文", "对照对象", "覆盖强弱", "已对应", "待补证据", "出处", "明细"],
-            "rows": rows,
-            "widths": [9, 7, 34, 16, 12, 24, 28, 24, 12],
-            "row_height": 28,
-            "tab": "C2410C",
-            "freeze": True,
-        }
-    if scene == "oa":
-        feat_by_id = {feat["feature_id"]: feat for feat in features}
-        col_by_id = {col["id"]: col for col in cols}
-        rejections = list(chart.get("rejections") or [])
-        if not rejections:
-            rejections = [
-                {
-                    "id": "",
-                    "item": "（未拆驳回点）",
-                    "statute": "",
-                    "examiner_view": "",
-                    "feature_ids": [feat["feature_id"] for feat in features],
-                    "column_ids": [col["id"] for col in cols],
-                }
-            ]
-        scored = []
-        for rej in rejections:
-            fids = rej.get("feature_ids") or [feat["feature_id"] for feat in features]
-            cids = rej.get("column_ids") or [col["id"] for col in cols]
-            for fid in fids:
-                feat = feat_by_id.get(fid) or {"feature_id": fid, "claim_no": "", "text": ""}
-                for cid in cids:
-                    col = col_by_id.get(cid) or {"id": cid, "label": cid, "source_url": ""}
-                    cell = cmap.get((fid, cid)) or {}
-                    token = cell.get("strength") or "无"
-                    loc_row = anchors.get((fid, cid), 4)
-                    gap = "；".join(cell.get("missing") or []) or (
-                        "（未见对应原文）" if token in ("弱", "无") else "—"
-                    )
-                    scored.append(
-                        (
-                            STRENGTH_RANK.get(token, 0),
-                            [
-                                {"v": rej.get("item") or rej.get("id") or "—", "s": S_FEATURE},
-                                {"v": rej.get("statute") or "—", "s": S_WRAP},
-                                {"v": fid, "s": S_FEATURE},
-                                {"v": str(feat.get("claim_no") or ""), "s": S_CLAIM_NO},
-                                {"v": feat.get("text") or "", "s": S_WRAP},
-                                {"v": col.get("label") or col.get("id") or cid, "s": S_WRAP},
-                                {"v": strength_label(token), "s": STRENGTH_BADGE.get(token, S_NONE)},
-                                {"v": rej.get("examiner_view") or "—", "s": S_WRAP},
-                                {"v": cell.get("analysis") or "—", "s": S_WRAP},
-                                {"v": gap, "s": QUOTE_TINT.get(token, S_WRAP)},
-                                _cite_cell(cell, col),
-                                {
-                                    "v": "查看摘录",
-                                    "s": S_LINK,
-                                    "loc": f"'明细'!A{loc_row}",
-                                    "label": "查看摘录",
-                                },
-                            ],
-                        )
-                    )
-        scored.sort(key=lambda item: item[0])
-        return {
-            "name": "驳回映射",
-            "title": "审查答复 · 驳回点对照（不是答复结论）",
-            "subtitle": "驳回点 × 权要特征 × 对比文件。弱/未见排前，便于找可争点。不写入意见陈述正文。",
-            "headers": [
-                "驳回点",
-                "法条",
-                "特征",
-                "权号",
-                "权要原文",
-                "对照对象",
-                "覆盖强弱",
-                "审查员观点",
-                "对应说明",
-                "待核",
-                "出处",
-                "明细",
-            ],
-            "rows": [row for _, row in scored],
-            "widths": [12, 18, 9, 7, 28, 16, 12, 28, 32, 22, 22, 12],
-            "row_height": 32,
-            "tab": "1D4E89",
-            "freeze": True,
-        }
-    return None
-
-
 def _paint_md(text: str, highlights: list[dict[str, str]], *, side: str) -> str:
     parts = []
     for chunk, hid in paint_runs(text, highlights, side=side):
-        if hid:
-            parts.append(f"**{chunk}**")
-        else:
-            parts.append(chunk)
+        parts.append(f"**{chunk}**" if hid else chunk)
     return "".join(parts) or text
 
 
@@ -659,7 +423,7 @@ def render_chart_md(chart: dict[str, Any]) -> str:
         "",
         f"> {DISCLAIMER}",
         "",
-        "预览用。**给人看、给人传的主文件是同目录 `对照表-{场景}-{时间戳}.xlsx`**（总览可进入明细；同色底纹见「图例」）。",
+        "预览用。**给人看、给人传的主文件是同目录 `对照表-{场景}-{时间戳}.html`**（对照表 / 总览 / 权项读法 / 场景页 / 图例）。",
         "",
         f"- **场景**：{scene}（`{chart['scene']}`）",
         f"- **左列专利**：{left}",
@@ -675,8 +439,7 @@ def render_chart_md(chart: dict[str, Any]) -> str:
         bits = [fid, _md_cell(feat.get("text") or "")]
         for col in cols:
             cell = cmap.get((fid, col["id"])) or {}
-            token = cell.get("strength") or "无"
-            bits.append(strength_label(token))
+            bits.append(strength_label(cell.get("strength") or "无"))
         lines.append("| " + " | ".join(bits) + " |")
     lines.extend(["", "## 待核清单", ""])
     if pending:
@@ -690,370 +453,364 @@ def render_chart_md(chart: dict[str, Any]) -> str:
             lines.append(
                 f"- **{h['id']}** {h.get('label') or ''}：权要「{h.get('claim') or ''}」↔ 对照「{h.get('evidence') or ''}」"
             )
-    for col in cols:
-        lines.extend(["", f"## 对照表 · {col['label'] or col['id']}", ""])
-        lines.append("| 特征 | 权要原文 | 对照摘录 | 对应说明 | 覆盖强弱 |")
-        lines.append("| --- | --- | --- | --- | --- |")
-        seen_quote: dict[str, str] = {}
-        for feat in chart.get("features") or []:
-            cell = cmap.get((feat["feature_id"], col["id"])) or {}
-            local = _hls_for(chart, cell)
-            claim = _paint_md(feat.get("text") or "", local, side="claim")
-            preview = _quote_preview(chart, feat, cell)
-            if preview and preview in seen_quote:
-                tag = _para_tag(cell)
-                quote = f"同 {seen_quote[preview]}" + (f" · {tag}" if tag else "")
-            else:
-                if preview:
-                    seen_quote[preview] = feat["feature_id"]
-                quote = _paint_md(preview or "（无）", local, side="evidence")
-            analysis = cell.get("analysis") or "（未填写对应说明）"
-            token = cell.get("strength") or "无"
-            badge = strength_label(token)
-            lines.append(
-                "| "
-                + " | ".join(
-                    [
-                        feat["feature_id"],
-                        _md_cell(claim),
-                        _md_cell(quote),
-                        _md_cell(analysis),
-                        badge,
-                    ]
-                )
-                + " |"
-            )
-    lines.extend(["", "## 逐格摘录", ""])
-    for feat in chart.get("features") or []:
-        fid = feat["feature_id"]
-        for col in cols:
-            cell = cmap.get((fid, col["id"]))
-            if not cell:
-                continue
-            local = _hls_for(chart, cell)
-            lines.append(f"### {fid} · {col['id']}")
-            lines.append("")
-            token = cell.get("strength") or "无"
-            lines.append(f"- **覆盖强弱**：{strength_label(token)}")
-            cite = _cite(cell)
-            if cite:
-                lines.append(f"- **出处**：{cite}")
-            if cell.get("source_url"):
-                lines.append(f"- **来源**：{cell['source_url']}")
-            if cell.get("covered"):
-                lines.append("- **对应**：" + "；".join(cell["covered"]))
-            if cell.get("missing"):
-                lines.append("- **未记载**：" + "；".join(cell["missing"]))
-            if feat.get("text"):
-                lines.append("")
-                lines.append("权要原文：")
-                lines.append("")
-                lines.append(_paint_md(feat["text"], local, side="claim"))
-            if cell.get("quote"):
-                lines.append("")
-                lines.append("对照摘录：")
-                lines.append("")
-                lines.append(_paint_md(cell["quote"], local, side="evidence"))
-            if cell.get("analysis"):
-                lines.append("")
-                lines.append(cell["analysis"])
-            lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
 
-def _rich_cell(text: str, highlights: list[dict[str, str]], *, side: str, style: int) -> dict[str, Any]:
-    runs = runs_to_xlsx(paint_runs(text or "", highlights, side=side), highlights)
-    return {"v": text or "", "s": style, "runs": runs or [(text or "", None)]}
+def repo_meta(offline: bool) -> dict[str, Any]:
+    meta: dict[str, Any] = {"url": f"https://github.com/{REPO_SLUG}", "stars": None}
+    if offline:
+        return meta
+    req = urllib.request.Request(
+        f"https://api.github.com/repos/{REPO_SLUG}",
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "patent-chart"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            meta["stars"] = int(json.load(resp).get("stargazers_count"))
+    except Exception:
+        pass
+    return meta
 
 
-def _drill_anchors(chart: dict[str, Any]) -> dict[tuple[str, str], int]:
-    """明细表数据行号（Excel 行，含标题 3 行之后从 4 起）。每格占 9 行。"""
-    anchors: dict[tuple[str, str], int] = {}
-    row = 4
-    for feat in chart.get("features") or []:
-        for col in chart.get("columns") or []:
-            anchors[(feat["feature_id"], col["id"])] = row
-            row += 9
-    return anchors
+def _read_json(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _overview_loc(chart: dict[str, Any], feature_id: str, column_id: str) -> str:
-    """总览里该特征×该对照列的强弱格。列从 D 起，数据从第 4 行起。"""
-    feats = chart.get("features") or []
-    cols = chart.get("columns") or []
-    fi = next((i for i, feat in enumerate(feats) if feat.get("feature_id") == feature_id), 0)
-    ci = next((i for i, col in enumerate(cols) if col.get("id") == column_id), 0)
-    col_no = 4 + ci
-    letters = ""
-    n = col_no
-    while n:
-        n, rem = divmod(n - 1, 26)
-        letters = chr(65 + rem) + letters
-    return f"'总览'!{letters}{4 + fi}"
+def _reader_dir(path_text: str, root: Path) -> Path | None:
+    if not path_text:
+        return None
+    p = Path(path_text)
+    if not p.is_absolute():
+        p = (root / path_text).resolve()
+    folder = p.parent if p.suffix else p
+    return folder if folder.is_dir() else None
 
 
-def _table_anchors(chart: dict[str, Any]) -> dict[tuple[str, str], int]:
-    """对照表数据行号（每特征×对照一格一行，自第 4 行起）。"""
-    anchors: dict[tuple[str, str], int] = {}
-    row = 4
-    for feat in chart.get("features") or []:
-        for col in chart.get("columns") or []:
-            anchors[(feat["feature_id"], col["id"])] = row
-            row += 1
-    return anchors
+def _find_reader_by_pub(pub: str, root: Path) -> Path | None:
+    """columns.path 漏填时，按公开号找回 outputs/patent_reader 里的说明书段落。"""
+    key = str(pub or "").strip()
+    if not key:
+        return None
+    base = root / "outputs" / "patent_reader"
+    if not base.is_dir():
+        return None
+    hits: list[Path] = []
+    for folder in base.iterdir():
+        if not folder.is_dir():
+            continue
+        desc = folder / "description_paragraphs.json"
+        if not desc.is_file():
+            continue
+        if key in folder.name:
+            hits.append(folder)
+            continue
+        try:
+            data = _read_json(desc)
+        except (OSError, json.JSONDecodeError):
+            continue
+        if str(data.get("pub_number") or "").strip() == key:
+            hits.append(folder)
+    if not hits:
+        return None
+    return max(hits, key=lambda item: item.stat().st_mtime)
 
 
-def render_xlsx_book(chart: dict[str, Any], *, title: str, subtitle: str) -> list[dict[str, Any]]:
-    cols = chart.get("columns") or []
-    cmap = _cell_map(chart)
-    anchors = _drill_anchors(chart)
-    table_anchors = _table_anchors(chart)
-    overview_headers = ["特征", "权号", "权要原文"] + [c["label"] or c["id"] for c in cols] + ["打开明细"]
-    overview_rows = []
-    for feat in chart.get("features") or []:
-        fid = feat["feature_id"]
-        first = anchors.get((fid, cols[0]["id"])) if cols else 4
-        row: list[Any] = [
-            {"v": fid, "s": S_FEATURE},
-            {"v": str(feat.get("claim_no") or ""), "s": S_CLAIM_NO},
-            {"v": feat.get("text") or "", "s": S_WRAP},
-        ]
-        for col in cols:
-            cell = cmap.get((fid, col["id"])) or {}
-            token = cell.get("strength") or "无"
-            loc_row = anchors.get((fid, col["id"]), first)
-            extra_review = " 须人审" if _needs_review(chart.get("scene") or "", token) else ""
-            shown = strength_label(token) + extra_review
-            row.append(
-                {
-                    "v": shown,
-                    "s": HEATMAP.get(token, S_NONE),
-                    "loc": f"'明细'!A{loc_row}",
-                    "label": shown,
-                }
-            )
-        row.append(
+def resolve_reader(col: dict[str, Any], intake_right: dict[str, Any], root: Path) -> Path | None:
+    path_text = str(col.get("path") or intake_right.get("path") or "").strip()
+    found = _reader_dir(path_text, root)
+    if found:
+        return found
+    return _find_reader_by_pub(str(col.get("pub_number") or ""), root)
+
+
+def chart_warnings(chart: dict[str, Any]) -> list[str]:
+    notes: list[str] = []
+    empty = [
+        f"{cell.get('feature_id')}/{cell.get('column_id')}"
+        for cell in chart.get("cells") or []
+        if cell.get("strength") in ("强", "中", "弱") and not str(cell.get("analysis") or "").strip()
+    ]
+    if empty:
+        notes.append("EMPTY_ANALYSIS:" + ",".join(empty[:12]) + ("…" if len(empty) > 12 else ""))
+    missing_path = [
+        str(col.get("id") or col.get("pub_number") or "")
+        for col in chart.get("columns") or []
+        if (col.get("kind") or SCENE_KIND.get(chart.get("scene") or "", "patent")) == "patent"
+        and not str(col.get("path") or "").strip()
+    ]
+    if missing_path:
+        notes.append("MISSING_PATH:" + ",".join(missing_path) + "（将按公开号回找 patent_reader）")
+    return notes
+
+
+def _title_from_claims(reader: Path | None) -> str:
+    if not reader or not (reader / "claim_tree.json").exists():
+        return ""
+    nodes = _read_json(reader / "claim_tree.json").get("nodes") or []
+    if not nodes:
+        return ""
+    head = tidy_cjk_wrap(str(nodes[0].get("text_preview") or "")).split("，")[0]
+    return head[2:] if head.startswith("一种") else head
+
+
+def _load_reader_tree(features_path: str, root: Path) -> dict[str, Any]:
+    reader = _reader_dir(features_path, root)
+    if not reader or not (reader / "claim_tree.json").exists():
+        return {}
+    return _read_json(reader / "claim_tree.json")
+
+
+def _clean_para(text: str) -> tuple[str, str, str]:
+    lines = [ln.strip() for ln in (text or "").split("\n") if ln.strip()]
+    before = after = ""
+    if len(lines) > 1 and lines[-1] in SECTION_HEADS:
+        after = lines.pop()
+    if len(lines) > 1 and lines[0] in SECTION_HEADS:
+        before = lines.pop(0)
+    body = tidy_cjk_wrap("\n".join(lines))
+    body = _NON_ASCII_NL.sub("", body).replace("\n", " ")
+    return before, body, after
+
+
+def _cited_source(reader: Path | None, cited: set[str], meta: dict) -> dict | None:
+    if not reader or not cited or not (reader / "description_paragraphs.json").exists():
+        return None
+    raw = (_read_json(reader / "description_paragraphs.json").get("paragraphs") or {})
+    keys = sorted(raw.keys())
+    index = {k: i for i, k in enumerate(keys)}
+    keep: dict[str, int] = {}
+    for num in cited:
+        if num not in index:
+            continue
+        i = index[num]
+        keep[num] = 1
+        for j in (i - 1, i + 1):
+            if 0 <= j < len(keys):
+                keep.setdefault(keys[j], 0)
+    paras = []
+    for num in sorted(keep):
+        before, body, after = _clean_para(raw[num])
+        item: dict = {"n": num, "t": body, "c": keep[num]}
+        if before:
+            item["hb"] = before
+        if after:
+            item["ha"] = after
+        paras.append(item)
+    return {**meta, "kind": "patent", "total": len(keys), "paras": paras}
+
+
+def _excerpt_source(col: dict, cells: list[dict], meta: dict) -> dict | None:
+    paras = []
+    seen: set[str] = set()
+    for cell in cells:
+        quote = str(cell.get("quote") or "").strip()
+        if not quote or quote in seen:
+            continue
+        seen.add(quote)
+        loc = str(cell.get("cite") or cell.get("desc_para") or f"摘录{len(paras) + 1}")
+        paras.append({"n": str(len(paras) + 1), "t": quote, "c": 1, "loc": loc})
+    if not paras:
+        return None
+    return {**meta, "kind": "excerpt", "total": len(paras), "paras": paras}
+
+
+def _analysis_rows(text: str) -> list[dict[str, str]]:
+    rows = []
+    for line in (text or "").split("\n"):
+        line = line.strip()
+        if not line:
+            continue
+        m = re.match(r"^(对应|差别|依据|覆盖|未记载|备注)[：:]\s*(.*)$", line)
+        rows.append({"k": m.group(1), "v": m.group(2)} if m else {"k": "", "v": line})
+    return rows
+
+
+def _chain(no: int, parent_of: dict[int, int | None]) -> list[int]:
+    chain = [no]
+    while parent_of.get(chain[0]) and parent_of[chain[0]] not in chain:
+        chain.insert(0, parent_of[chain[0]])
+    return chain
+
+
+def _intake_of(session: Path | None) -> dict:
+    if not session or not (session / "intake.json").exists():
+        return {}
+    try:
+        data = _read_json(session / "intake.json")
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def build_view_data(
+    chart: dict[str, Any],
+    *,
+    session: Path | None = None,
+    repo: dict | None = None,
+    generated: str | None = None,
+) -> dict[str, Any]:
+    root = repo_root()
+    intake = _intake_of(session)
+    left = chart.get("left") or {}
+    left_pub = left.get("pub_number") or ""
+    left_title = left.get("title") or _title_from_claims(_reader_dir(left.get("features_path") or "", root))
+    if not left_title:
+        left_title = "未公开方案" if not left_pub else ""
+    feat_by_id = {f["feature_id"]: f for f in chart.get("features") or []}
+    cells: dict[str, dict] = {}
+    cited: dict[str, set[str]] = {}
+    cells_by_col: dict[str, list[dict]] = {}
+    for cell in chart.get("cells") or []:
+        feat = feat_by_id.get(cell["feature_id"]) or {}
+        quote = cell.get("quote") or ""
+        clip = clip_quote(quote, _clip_needles_for(chart, feat, cell)) if quote else ""
+        paras = _PARA_TAG.findall(cell.get("cite") or "")
+        if not paras and cell.get("desc_para"):
+            paras = [str(cell["desc_para"]).zfill(4) if str(cell["desc_para"]).isdigit() else str(cell["desc_para"])]
+        cited.setdefault(cell["column_id"], set()).update(paras)
+        cells_by_col.setdefault(cell["column_id"], []).append(cell)
+        cells[f"{cell['feature_id']}|{cell['column_id']}"] = {
+            "s": cell.get("strength") or "无",
+            "risk": cell.get("risk") or "",
+            "review": bool(cell.get("review_required")),
+            "quote": quote,
+            "clip": clip if clip != quote else "",
+            "ana": _analysis_rows(cell.get("analysis") or ""),
+            "cov": cell.get("covered") or [],
+            "miss": cell.get("missing") or [],
+            "cite": cell.get("cite") or "",
+            "paras": paras,
+            "url": cell.get("source_url") or "",
+        }
+
+    right_by_pub = {str(r.get("pub_number") or ""): r for r in intake.get("right") or []}
+    docs, sources = [], {}
+    for col in chart.get("columns") or []:
+        r = right_by_pub.get(col.get("pub_number") or "", {})
+        kind = col.get("kind") or r.get("kind") or SCENE_KIND.get(chart.get("scene") or "", "patent")
+        reader = resolve_reader(col, r, root) if kind == "patent" else None
+        pub = col.get("pub_number") or col.get("label") or col["id"]
+        title = _title_from_claims(reader) if kind == "patent" else (col.get("label") or "")
+        if str(title).strip() == str(pub).strip():
+            title = ""
+        doc = {
+            "id": col["id"],
+            "kind": kind,
+            "pub": pub,
+            "title": title,
+            "url": col.get("source_url") or r.get("url") or "",
+        }
+        docs.append(doc)
+        meta = {"pub": doc["pub"], "title": doc["title"]}
+        src = _cited_source(reader, cited.get(col["id"], set()), meta) if kind == "patent" else None
+        if not src:
+            src = _excerpt_source(col, cells_by_col.get(col["id"], []), meta)
+        if src:
+            sources[col["id"]] = src
+
+    features = [
+        {"id": f["feature_id"], "claim": int(f.get("claim_no") or 0), "text": f.get("text") or ""}
+        for f in chart.get("features") or []
+    ]
+    tree = chart.get("claim_tree") or {}
+    if not (tree.get("nodes") or []):
+        tree = _normalize_claim_tree(
+            {"claim_tree": _load_reader_tree(left.get("features_path") or "", root)},
+            chart.get("features") or [],
+        )
+    nodes = tree.get("nodes") or []
+    parent_of = {int(n["number"]): (int(n["parent"]) if n.get("parent") else None) for n in nodes}
+    independent = {int(n["number"]): bool(n.get("is_independent")) for n in nodes}
+    by_claim: dict[int, list[str]] = {}
+    for f in features:
+        by_claim.setdefault(f["claim"], []).append(f["id"])
+    claims = []
+    for no in sorted(by_claim):
+        chain = [c for c in _chain(no, parent_of) if c in by_claim]
+        claims.append(
             {
-                "v": "查看摘录",
-                "s": S_LINK,
-                "loc": f"'明细'!A{first}",
-                "label": "查看摘录",
+                "no": no,
+                "ind": independent.get(no, parent_of.get(no) is None),
+                "parent": parent_of.get(no),
+                "fids": by_claim[no],
+                "chain": chain,
+                "chain_fids": [fid for c in chain for fid in by_claim[c]],
             }
         )
-        overview_rows.append(row)
 
-    chart_headers = [
-        "特征",
-        "权号",
-        "权要原文",
-        "对照对象",
-        "对照摘录",
-        "对应说明",
-        "覆盖强弱",
-        "出处",
-        "明细",
-    ]
-    chart_rows = []
-    seen_preview: dict[tuple[str, str], tuple[str, int]] = {}
-    table_row_n = 4
-    for feat in chart.get("features") or []:
-        fid = feat["feature_id"]
-        for i, col in enumerate(cols):
-            cell = cmap.get((fid, col["id"])) or {}
-            token = cell.get("strength") or "无"
-            local = _hls_for(chart, cell)
-            zebra = S_ZEBRA if i % 2 else S_WRAP
-            cite = _cite(cell)
-            url = cell.get("source_url") or col.get("source_url") or ""
-            loc_row = anchors[(fid, col["id"])]
-            quote_style = QUOTE_TINT.get(token, S_WRAP)
-            preview = _quote_preview(chart, feat, cell)
-            key = (col["id"], preview)
-            if preview and key in seen_preview:
-                first_fid, _first_row = seen_preview[key]
-                tag = _para_tag(cell)
-                label = f"同 {first_fid}" + (f" · {tag}" if tag else "")
-                quote_cell: dict[str, Any] = {
-                    "v": label,
-                    "s": S_WRAP,
-                    "note": preview,
-                }
-            else:
-                if preview:
-                    seen_preview[key] = (fid, table_row_n)
-                quote_cell = _rich_cell(preview, local, side="evidence", style=quote_style)
-            chart_rows.append(
-                [
-                    {"v": fid, "s": S_FEATURE},
-                    {"v": str(feat.get("claim_no") or ""), "s": S_CLAIM_NO},
-                    _rich_cell(feat.get("text") or "", local, side="claim", style=zebra),
-                    {"v": col["label"] or col["id"], "s": zebra},
-                    quote_cell,
-                    {"v": cell.get("analysis") or "", "s": quote_style},
-                    {
-                        "v": strength_label(token),
-                        "s": STRENGTH_BADGE.get(token, S_NONE),
-                    },
-                    {"v": cite or url, "s": S_LINK, "link": url or None, "label": cite or ("打开公布页" if url else "")},
-                    {"v": "查看摘录", "s": S_LINK, "loc": f"'明细'!A{loc_row}", "label": "查看摘录"},
-                ]
-            )
-            table_row_n += 1
-
-    drill_headers = ["项", "内容", "跳转"]
-    drill_rows: list[list[Any]] = []
-    drill_heights: list[float] = []
-    empty = {"v": "", "s": S_WRAP}
-    for feat in chart.get("features") or []:
-        fid = feat["feature_id"]
-        for col in cols:
-            cell = cmap.get((fid, col["id"])) or {}
-            token = cell.get("strength") or "无"
-            local = _hls_for(chart, cell)
-            cite = _cite(cell)
-            url = cell.get("source_url") or col.get("source_url") or ""
-            table_row = table_anchors.get((fid, col["id"]), 4)
-            block = [
-                (
-                    [
-                        {"v": f"{fid} × {col['id']}", "s": S_FEATURE},
-                        {"v": "返回总览", "s": S_LINK, "loc": _overview_loc(chart, fid, col["id"]), "label": "返回总览"},
-                        {"v": "返回对照表", "s": S_LINK, "loc": f"'对照表'!A{table_row}", "label": "返回对照表"},
-                    ],
-                    22,
-                ),
-                (
-                    [{"v": "覆盖强弱", "s": S_LABEL}, {"v": strength_label(token), "s": STRENGTH_BADGE.get(token, S_NONE)}, empty],
-                    22,
-                ),
-                (
-                    [
-                        {"v": "出处", "s": S_LABEL},
-                        {"v": cite or url, "s": S_LINK, "link": url or None, "label": cite or ("打开公布页" if url else "")},
-                        empty,
-                    ],
-                    22,
-                ),
-                (
-                    [{"v": "权要原文", "s": S_LABEL}, _rich_cell(feat.get("text") or "", local, side="claim", style=S_WRAP), empty],
-                    36,
-                ),
-                (
-                    [{"v": "对照摘录", "s": S_LABEL}, _rich_cell(cell.get("quote") or "（未见对应原文）", local, side="evidence", style=QUOTE_TINT.get(token, S_WRAP)), empty],
-                    36,
-                ),
-                (
-                    [{"v": "对应说明", "s": S_LABEL}, {"v": cell.get("analysis") or "（未填写）", "s": S_WRAP}, empty],
-                    36,
-                ),
-                (
-                    [{"v": "对应", "s": S_LABEL}, {"v": "；".join(cell.get("covered") or []) or "—", "s": S_WRAP}, empty],
-                    22,
-                ),
-                (
-                    [{"v": "未记载", "s": S_LABEL}, {"v": "；".join(cell.get("missing") or []) or "—", "s": S_WRAP}, empty],
-                    22,
-                ),
-                ([{"v": "", "s": S_WRAP}, empty, empty], 12),
-            ]
-            for row, ht in block:
-                drill_rows.append(row)
-                drill_heights.append(ht)
-
-    legend_headers = ["色号", "含义", "权要用语", "对照用语"]
-    legend_rows: list[list[Any]] = []
-    for h in chart.get("highlights") or []:
-        rgb = "FF" + str(h.get("fg") or "2563EB")
-        name = next((p["name"] for p in PALETTE if p["id"] == h["id"].split("_")[0]), "")
-        token = f"{h['id']} {name}".strip()
-        legend_rows.append(
-            [
-                {"v": token, "s": S_WRAP, "runs": [(token, rgb)]},
-                {"v": h.get("label") or "", "s": S_WRAP, "runs": [(h.get("label") or "", rgb)]},
-                {"v": h.get("claim") or "", "s": S_WRAP, "runs": [(h.get("claim") or "", rgb)]},
-                {"v": h.get("evidence") or "", "s": S_WRAP, "runs": [(h.get("evidence") or "", rgb)]},
-            ]
+    concepts = []
+    for i, h in enumerate(chart.get("highlights") or []):
+        bg, fg = CONCEPT_PALETTE[i % len(CONCEPT_PALETTE)]
+        concepts.append(
+            {
+                "id": h["id"],
+                "claim": h.get("claim") or "",
+                "evidence": h.get("evidence") or "",
+                "bg": h.get("bg") or bg,
+                "fg": h.get("fg") or fg,
+            }
         )
-    legend_rows.extend(
-        [
-            [{"v": "很强", "s": STRENGTH_BADGE["强"]}, {"v": "原文几乎覆盖该限定，且有出处", "s": S_WRAP}, {"v": "", "s": S_WRAP}, {"v": "", "s": S_WRAP}],
-            [{"v": "中等", "s": STRENGTH_BADGE["中"]}, {"v": "手段对应但术语或限定不完全对齐", "s": S_WRAP}, {"v": "", "s": S_WRAP}, {"v": "", "s": S_WRAP}],
-            [{"v": "偏弱", "s": STRENGTH_BADGE["弱"]}, {"v": "仅可能构成同义或片段相关", "s": S_WRAP}, {"v": "", "s": S_WRAP}, {"v": "", "s": S_WRAP}],
-            [{"v": "未见", "s": STRENGTH_BADGE["无"]}, {"v": "对照材料中未见对应原文，单元格留空", "s": S_WRAP}, {"v": "", "s": S_WRAP}, {"v": "", "s": S_WRAP}],
-            [
-                {"v": "用法", "s": S_LABEL},
-                {"v": "对照表摘录按对应短语截取并着色。「同 Fk · [段号]」悬停批注可看摘录；完整原文在明细。无效缺格只断该文献的单篇路径；FTO 缺格则该权不构成落入候选；侵权的弱格与未见格是待补证据，不是不侵权。可专利性缺格不是新颖性结论。", "s": S_WRAP},
-                {"v": "", "s": S_WRAP},
-                {"v": "", "s": S_WRAP},
-            ],
-        ]
+
+    scene = chart.get("scene") or "patentability"
+    folder = session or Path(".")
+    return {
+        "meta": {
+            "scene": scene,
+            "scene_zh": SCENE_ZH.get(scene, scene),
+            "scene_file": SCENE_FILE.get(scene, "对照"),
+            "session": folder.name,
+            "case": folder.parent.name if folder.parent.name else folder.name,
+            "generated": generated or datetime.now().strftime("%Y-%m-%d %H:%M"),
+            "left": {"pub": left_pub or "未公开方案", "title": left_title},
+            "disclaimer": (chart.get("disclaimer") or DISCLAIMER).replace("**", ""),
+            "notes": intake.get("notes") or "",
+            "features_path": left.get("features_path") or "",
+            "repo": repo or {"url": f"https://github.com/{REPO_SLUG}", "stars": None},
+        },
+        "docs": docs,
+        "claims": claims,
+        "features": features,
+        "cells": cells,
+        "concepts": concepts,
+        "sources": sources,
+        "rejections": chart.get("rejections") or [],
+    }
+
+
+def noscript_html(data: dict) -> str:
+    esc = html.escape
+    label = {"强": "很强", "中": "中等", "弱": "偏弱", "无": "未见"}
+    docs = data["docs"]
+    feats = {f["id"]: f for f in data["features"]}
+    rows = []
+    for cl in data["claims"]:
+        rows.append(f'<tr><th colspan="{2 + len(docs)}">权利要求 {cl["no"]}</th></tr>')
+        for fid in cl["fids"]:
+            tds = []
+            for d in docs:
+                c = data["cells"].get(fid + "|" + d["id"]) or {}
+                tds.append(f'<td>{label.get(c.get("s", "无"), "未见")} {esc(c.get("cite", ""))}</td>')
+            rows.append(f"<tr><td>{fid}</td><td>{esc(feats[fid]['text'])}</td>{''.join(tds)}</tr>")
+    head = "".join(f"<th>{esc(d['id'])} {esc(d['pub'])}</th>" for d in docs)
+    return (
+        '<div class="nojs"><p>浏览器未启用脚本，下面只显示覆盖强弱与出处。启用脚本后可查看摘录、筛选与定位被引段落。</p>'
+        f'<p>{esc(data["meta"]["disclaimer"])}</p>'
+        f'<table><thead><tr><th>特征</th><th>权要原文</th>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
     )
 
-    extra = _scene_sheet(chart, anchors)
-    scene_hint = {
-        "invalidity": "  ·  见「路径备忘」。缺格只断该文献的单篇路径",
-        "fto": "  ·  见「风险清单」。任一特征未见，则该权不构成落入候选",
-        "infringement": "  ·  见「证据缺口」。弱格与未见格是待补证据，不是不侵权",
-        "oa": "  ·  见「驳回映射」；不写入意见陈述正文",
-        "patentability": "  ·  缺格只表示该文献未记载该特征，不是新颖性或创造性结论",
-    }.get(chart.get("scene") or "", "")
-    if chart.get("scene") == "fto":
-        legend_rows.extend(
-            [
-                [{"v": "高", "s": RISK_BADGE["高"]}, {"v": "该特征覆盖很强，须人审。整权是否落入看页末：缺格则不构成落入候选", "s": S_WRAP}, {"v": "", "s": S_WRAP}, {"v": "", "s": S_WRAP}],
-                [{"v": "中", "s": RISK_BADGE["中"]}, {"v": "手段对应但不完全对齐，建议人审", "s": S_WRAP}, {"v": "", "s": S_WRAP}, {"v": "", "s": S_WRAP}],
-                [{"v": "低", "s": RISK_BADGE["低"]}, {"v": "仅片段相关", "s": S_WRAP}, {"v": "", "s": S_WRAP}, {"v": "", "s": S_WRAP}],
-            ]
-        )
-    sheets = [
-        {
-            "name": "总览",
-            "title": title,
-            "subtitle": subtitle + scene_hint + "  ·  点击强弱格进入明细",
-            "headers": overview_headers,
-            "rows": overview_rows,
-            "widths": [9, 7, 36] + [14] * len(cols) + [12],
-            "row_height": 28,
-            "tab": "1F4E79",
-        },
-        {
-            "name": "对照表",
-            "title": title,
-            "subtitle": subtitle + scene_hint + "  ·  摘录按对应短语截取并着色；「同 Fk」悬停可看摘录",
-            "headers": chart_headers,
-            "rows": chart_rows,
-            "widths": [9, 7, 34, 14, 52, 40, 18, 20, 12],
-            "row_height": 48,
-            "tab": "2E7D32",
-        },
-        {
-            "name": "明细",
-            "title": title,
-            "subtitle": "每格完整摘录。同色底纹见「图例」。可用「返回总览」「返回对照表」跳转。",
-            "headers": drill_headers,
-            "rows": drill_rows,
-            "widths": [16, 80, 16],
-            "heights": drill_heights,
-            "row_height": 22,
-            "tab": "C65911",
-            "freeze": True,
-        },
-    ]
-    if extra:
-        sheets.append(extra)
-    sheets.append(
-        {
-            "name": "图例",
-            "title": "同色图例与覆盖强弱",
-            "subtitle": "色号行：高亮色加粗字。色块区分同一概念在权要与对照中的用语。",
-            "headers": legend_headers,
-            "rows": legend_rows,
-            "widths": [18, 36, 28, 28],
-            "row_height": 24,
-            "tab": "5B6B7A",
-        }
-    )
-    return sheets
+
+def render_html(data: dict) -> str:
+    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    payload = payload.replace("</", "<\\/").replace("<!--", "<\\!--")
+    meta = data["meta"]
+    out = (HTML_DIR / "chart_view.html").read_text(encoding="utf-8-sig")
+    title_left = meta["left"]["pub"]
+    out = out.replace("__DOC_TITLE__", html.escape(f"对照表 · {meta['scene_zh']} · {title_left}"))
+    out = out.replace("/*__CSS__*/", (HTML_DIR / "chart_view.css").read_text(encoding="utf-8-sig"))
+    out = out.replace("<!--__NOSCRIPT__-->", noscript_html(data))
+    out = out.replace("/*__CHART_DATA__*/", payload)
+    out = out.replace("/*__JS__*/", (HTML_DIR / "chart_view.js").read_text(encoding="utf-8-sig"))
+    return out
 
 
 def write_chart_bundle(
@@ -1062,6 +819,8 @@ def write_chart_bundle(
     output_dir: Path | None = None,
     case_id: str = "chart",
     into: Path | None = None,
+    repo: dict | None = None,
+    offline: bool = True,
 ) -> dict[str, Path]:
     chart = normalize_chart(raw)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -1072,21 +831,17 @@ def write_chart_bundle(
         folder = (output_dir or default_output_dir()) / f"{case_id}_{stamp}"
         folder.mkdir(parents=True, exist_ok=True)
     stamp = _file_stamp(folder, stamp)
-    xlsx_path = folder / chart_xlsx_name(chart, stamp)
     json_path = folder / "chart.json"
-    left_pub = (chart.get("left") or {}).get("pub_number") or ""
-    scene = SCENE_ZH.get(chart["scene"], chart["scene"])
-    subtitle = (
-        f"{scene}"
-        + (f"  ·  左列 {left_pub}" if left_pub else "")
-        + "  ·  底稿，不构成法律意见"
-    )
-    write_workbook(
-        xlsx_path,
-        render_xlsx_book(chart, title="权利要求对照表", subtitle=subtitle),
-    )
     json_path.write_text(json.dumps(chart, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return {"dir": folder, "xlsx": xlsx_path, "json": json_path}
+    view = build_view_data(
+        chart,
+        session=folder,
+        repo=repo or repo_meta(offline),
+        generated=datetime.now().strftime("%Y-%m-%d %H:%M"),
+    )
+    html_path = folder / chart_html_name(chart, stamp)
+    html_path.write_text(render_html(view), encoding="utf-8")
+    return {"dir": folder, "html": html_path, "json": json_path}
 
 
 def _load(path: Path) -> dict[str, Any]:
@@ -1102,26 +857,35 @@ def _load(path: Path) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    ap = argparse.ArgumentParser(description="写出对照表 xlsx + json")
+    ap = argparse.ArgumentParser(description="写出对照表 html + json")
     ap.add_argument("--json", required=True, help="chart JSON")
     ap.add_argument("--output-dir", help="默认 outputs/patent-chart")
     ap.add_argument("--case-id", default="chart")
     ap.add_argument("--into", help="写入该会话目录（与 intake.json 同层）")
+    ap.add_argument("--offline", action="store_true", help="不请求 GitHub，页面只显示仓库链接")
     args = ap.parse_args(argv)
     try:
         raw = _load(Path(args.json))
+        repo = repo_meta(args.offline)
         paths = write_chart_bundle(
             raw,
             output_dir=Path(args.output_dir) if args.output_dir else None,
             case_id=args.case_id,
             into=Path(args.into) if args.into else None,
+            repo=repo,
+            offline=args.offline,
         )
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
     print(f"CHART_DIR: {paths['dir']}", flush=True)
-    print(f"CHART_XLSX: {paths['xlsx']}", flush=True)
+    print(f"CHART_HTML: {paths['html']}", flush=True)
     print(f"CHART_JSON: {paths['json']}", flush=True)
+    print(f"SIZE_KB: {paths['html'].stat().st_size / 1024:.0f}", flush=True)
+    stars = (repo or {}).get("stars") if "repo" in locals() else None
+    print(f"REPO_STARS: {stars if stars is not None else '未取到'}", flush=True)
+    for note in chart_warnings(normalize_chart(raw)):
+        print(note, flush=True)
     return 0
 
 
