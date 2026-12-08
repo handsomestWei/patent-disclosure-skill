@@ -1,0 +1,92 @@
+# 交底包内嵌口径台账。状态沿用：现行有效 / 尚未生效 / 已被修改 / 已废止 / 未收录。
+# 核验日为空 = 从未对照过官方原文。进化附录以本表为对照对象。
+
+version: 1
+updated_on: 2026-12-08
+items:
+  - id: R01
+    statement: AI 方案按「模型应用」与「模型构建或训练」分流成文；训练类写清模块、层级或连接关系、训练步骤与参数
+    status: 现行有效
+    instrument: 局令第84号
+    section: 第二部分第九章第6.3.1节（第七项之（八）修改）
+    effective_on: 2026-01-01
+    verified_on: 2026-12-08
+    embedded_in:
+      - skills/patent-disclosure/references/ai_disclosure.md
+    note: 现有写法与修改后的 6.3.1 一致，出处引用准确
+    sources: [S20]
+  - id: R02
+    statement: 技术三要素：技术手段、技术问题、技术效果同时具备
+    status: 现行有效
+    instrument: 局令第84号
+    section: 第二部分第九章第6.1节
+    effective_on: 2026-01-01
+    verified_on: 2026-12-08
+    embedded_in:
+      - skills/patent-disclosure/prompts/disclosure_self_check.md
+    note: disclosure_self_check.md 与 84 号 6.1 的整体审查原则一致
+    sources: [S3]
+  - id: R03
+    statement: 未提供发明人时文头写「待填写」，不阻塞流程
+    status: 现行有效
+    instrument: 局令第84号
+    section: 第一部分第一章第4.1.2节
+    effective_on: 2026-01-01
+    verified_on: 2026-12-08
+    issue: 84 号令要求填写所有发明人的身份信息并确保真实，现有口径只处理缺省情形。
+    issue_short: 待补充
+    embedded_in:
+      - skills/patent-disclosure/prompts/intake.md
+    note: prompts/intake.md
+    sources: [S6]
+  - id: R04
+    statement: 含算法特征方案的第五条第一款审查（数据采集、标签、推荐决策）
+    status: 未收录
+    instrument: 局令第84号
+    section: 第二部分第九章第6.1.1节（新增）
+    effective_on: 2026-01-01
+    verified_on: 2026-12-08
+    embedded_in: []
+    note: 主题映射表把「伦理、五条一款」指向 disclosure_builder.md 与 disclosure_self_check.md，但两份文件里没有对应的检查项
+    sources: [S4]
+  - id: R05
+    statement: 单纯比特流不属于保护客体；存储、传输比特流的权要撰写要求
+    status: 未收录
+    instrument: 局令第84号
+    section: 第二部分第九章第7节（新增）
+    effective_on: 2026-01-01
+    verified_on: 2026-12-08
+    embedded_in: []
+    note: 技能内没有比特流相关口径
+    sources: [S5]
+  - id: R06
+    statement: 外观视图口径：成套与相似设计的视图数量、图内不画图号
+    status: 现行有效
+    instrument: 《专利审查指南》(2023)（局令第78号）
+    section: 第一部分第三章第4.2节
+    effective_on: 2024-01-20
+    verified_on: 2026-12-08
+    embedded_in:
+      - skills/patent-disclosure/references/design_view_cnipa.md
+    note: 84 号令的 23 项修改不涉及第一部分第三章
+    sources: []
+  - id: R07
+    statement: GUI 外观的视图与简要说明口径
+    status: 未收录
+    instrument: 涉及图形用户界面的产品外观设计专利申请指引
+    section: ""
+    effective_on: ""
+    verified_on: 2026-12-08
+    embedded_in: []
+    note: 指引正文为 PDF 附件；页面列出了载体、人机交互、局部须成完整设计单元等要求，技能里尚未写成检查项
+    sources: [S15]
+  - id: R08
+    statement: 外观设计合案申请的交代表述
+    status: 未收录
+    instrument: 外观设计专利合案申请指引
+    section: ""
+    effective_on: ""
+    verified_on: ""
+    embedded_in: []
+    note: 指引正文为 PDF 附件，待抽取
+    sources: [S16]

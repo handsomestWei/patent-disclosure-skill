@@ -1,7 +1,8 @@
-# 政策简报官方种子（给人打开，不是爬虫清单）。
-# 优先栏目首页；正文用当次最终 URL。WAF 挡住就记失败，不要假装读过。
+# 政策简报官方种子（给人打开，也给 fetch_sources.py 读）。
+# 优先栏目首页；正文用当次最终 URL。WAF / TLS 挡住就记失败，不要假装读过。
 # layer: A = 可进主表、可支撑「对交底写法」；B = 官方但不得单独作为改技能依据；另议 = 只记、不写成全国交底硬性要求。
 # kind: column = 列表首页（每趟必开）；document = 现行文本锚点（核现行有效全文时打开）。
+# access: http（默认，脚本可抓）| browser（本机 TLS/WAF 常失败，须浏览器打开，失败不记成 404）。
 
 # ---------- A · 栏目（先开这些列表） ----------
 columns:
@@ -47,13 +48,6 @@ columns:
     url: https://www.cnipa.gov.cn/col/col98/index.html
     track: 程序通识
     topics: [专利法与实施细则, 局部外观与GUI]
-  - id: guide_qna
-    layer: A
-    kind: column
-    title: 你问我答（指南修改解读，含局部外观 / GUI）
-    url: https://www.cnipa.gov.cn/col/col2199/index.html
-    track: 外观设计
-    topics: [局部外观与GUI, 相似外观, 外观设计要点]
 
 # ---------- A · 现行文本锚点（核全文 / 施行日时打开，勿当唯一列表源） ----------
 documents:
@@ -64,6 +58,15 @@ documents:
     url: https://www.cnipa.gov.cn/art/2020/11/23/art_97_155167.html
     track: 程序通识
     topics: [专利法与实施细则, 局部外观与GUI]
+  - id: npc_patent_law_amend_2020
+    layer: A
+    kind: document
+    access: browser
+    title: 全国人大常委会关于修改专利法的决定（2020）
+    url: https://www.gov.cn/xinwen/2020-10/18/content_5552102.htm
+    note: 人大网 npc.gov.cn 深链本机常 TLS 失败；改用中国政府网转载。专利法现行文本以 patent_law_2020 为准。
+    track: 程序通识
+    topics: [专利法与实施细则, 局部外观与GUI]
   - id: implementing_regs_2023
     layer: A
     kind: document
@@ -71,13 +74,6 @@ documents:
     url: https://www.cnipa.gov.cn/art/2023/12/21/art_98_189197.html
     track: 程序通识
     topics: [专利法与实施细则, 局部外观与GUI, 相似外观]
-  - id: npc_patent_law_amend_2020
-    layer: A
-    kind: document
-    title: 全国人大常委会关于修改专利法的决定（2020）
-    url: https://www.npc.gov.cn/npc/c2/c30834/202010/t20201019_308327.html
-    track: 程序通识
-    topics: [专利法与实施细则, 局部外观与GUI]
   - id: guide_2023
     layer: A
     kind: document
@@ -88,8 +84,8 @@ documents:
   - id: guide_amend_84
     layer: A
     kind: document
-    title: 关于修改《专利审查指南》的决定（局令第84号，施行日 2026-01-01）
-    url: https://www.cnipa.gov.cn/art/2025/11/13/art_99_202568.html
+    title: 关于修改《专利审查指南》的决定（局令第84号，署名 2025-11-10，挂网 2025-11-14，施行 2026-01-01）
+    url: https://www.cnipa.gov.cn/art/2025/11/14/art_99_202568.html
     track: 申请客体
     topics: [申请客体, 充分公开, 创造性叙事]
     calendar_example: true
@@ -101,17 +97,99 @@ documents:
     track: 申请客体
     topics: [申请客体]
     calendar_example: true
+  - id: guide_amend_84_explain
+    layer: A
+    kind: document
+    title: 2025年《专利审查指南》修改内容解读
+    url: https://www.cnipa.gov.cn/art/2025/12/4/art_66_202935.html
+    track: 申请客体
+    topics: [申请客体, 充分公开, 创造性叙事]
+  - id: order_85
+    layer: A
+    kind: document
+    title: 专利优先审查管理办法（局令第85号，署名 2026-07-28，挂网 2026-07-30，施行 2026-09-01）
+    url: https://www.cnipa.gov.cn/art/2026/7/30/art_99_207525.html
+    track: 程序通识
+    topics: [专利法与实施细则]
+    calendar_example: true
+  - id: order_85_impl
+    layer: A
+    kind: document
+    title: 国家知识产权局关于做好《专利优先审查管理办法》有关实施工作的通知
+    url: https://www.cnipa.gov.cn/art/2026/8/26/art_75_207731.html
+    track: 程序通识
+    topics: [专利法与实施细则]
+  - id: ai_guidance_2024
+    layer: A
+    kind: document
+    title: 人工智能相关发明专利申请指引（试行）
+    url: https://www.cnipa.gov.cn/art/2024/12/31/art_66_196988.html
+    track: 申请客体
+    topics: [申请客体, 充分公开]
+    note: 正文在附件；84 号令已把部分口径写入指南第九章第 6 节。
+  - id: ai_plus_bci_2026
+    layer: A
+    kind: document
+    title: “人工智能+”战略性新兴产业和未来产业专利申请系列指引——“人工智能+”脑机接口
+    url: https://www.cnipa.gov.cn/art/2026/12/4/art_66_209563.html
+    track: 申请客体
+    topics: [申请客体, 充分公开]
+    note: 2026-12-04 新挂网；正文为 PDF 附件。系列指引的首篇。
+  - id: std_patent_guidance_2026
+    layer: A
+    kind: document
+    title: 涉及标准的发明专利申请指引
+    url: https://www.cnipa.gov.cn/art/2026/3/14/art_66_205332.html
+    track: 程序通识
+    topics: [充分公开, 创造性叙事]
+    note: 2026-03-14 发布；正文为 PDF 附件。侧重 SEP 申请策略与权要撰写。
+  - id: gui_guidance_2025
+    layer: A
+    kind: document
+    title: 涉及图形用户界面的产品外观设计专利申请指引
+    url: https://www.cnipa.gov.cn/art/2025/12/5/art_66_202950.html
+    track: 外观设计
+    topics: [局部外观与GUI, 外观设计要点]
+  - id: design_combination_2025
+    layer: A
+    kind: document
+    title: 外观设计专利合案申请指引
+    url: https://www.cnipa.gov.cn/art/2025/10/31/art_66_202340.html
+    track: 外观设计
+    topics: [相似外观, 外观设计要点]
+  - id: citation_add_2024
+    layer: A
+    kind: document
+    title: 关于发明或者实用新型专利申请适用援引加入的指引
+    url: https://www.cnipa.gov.cn/art/2024/12/24/art_66_196843.html
+    track: 程序通识
+    topics: [专利法与实施细则]
+  - id: request_forms_2025
+    layer: A
+    kind: document
+    title: 关于发布修订版专利申请请求类表格的通知
+    url: https://www.cnipa.gov.cn/art/2025/12/18/art_75_203144.html
+    track: 程序通识
+    topics: [专利法与实施细则]
+  - id: exam_plan_15th
+    layer: A
+    kind: document
+    title: 国家知识产权局关于印发《专利和商标审查“十五五”规划》的通知
+    url: https://www.cnipa.gov.cn/art/2026/11/3/art_75_208901.html
+    track: 审查工具
+    topics: [审查工具]
+    note: 通知正文注明「本文有删减」，规划全文在 PDF 附件。
+  - id: guide_qna_2023_gui
+    layer: A
+    kind: document
+    title: 《专利审查指南》（2023）修改解读（七）· GUI
+    url: https://www.cnipa.gov.cn/art/2024/1/18/art_2199_189868.html
+    track: 外观设计
+    topics: [局部外观与GUI]
+    note: 原栏目 col2199「你问我答」首页 totalRecord=0，不再当列表源；系列正文以 art_2199_* 发布。现行 GUI 口径优先看 gui_guidance_2025。
 
 # ---------- B · 官方，但当 B 或只进「另议」；不得单独作为改技能依据 ----------
 layer_b:
-  - id: press_live
-    layer: B
-    kind: column
-    title: 新闻 · 图文直播（例行新闻发布会）
-    url: https://www.cnipa.gov.cn/col/col226/index.html
-    track: 程序通识
-    topics: [审查工具]
-    note: 条法司 / 审查业务管理部答记者问须能对到原话；解读非条文。
   - id: press_desk
     layer: B
     kind: column
@@ -119,14 +197,7 @@ layer_b:
     url: https://www.cnipa.gov.cn/col/col2486/index.html
     track: 程序通识
     topics: [审查工具]
-  - id: moj_regs_qa
-    layer: B
-    kind: document
-    title: 司法部、国知局负责人就修改专利法实施细则答记者问
-    url: https://www.moj.gov.cn/pub/sfbgw/zcjd/202312/t20231221_492075.html
-    track: 程序通识
-    topics: [专利法与实施细则]
-    note: 修订说明 / 答问，不是细则正文。
+    note: 原「图文直播」col226 首页无条目、无 dataproxy，改用本栏目。条法司 / 审查业务管理部答记者问须能对到原话；解读非条文。
   - id: reexam_top10
     layer: B
     kind: column
@@ -138,6 +209,7 @@ layer_b:
   - id: ipc_court
     layer: B
     kind: column
+    access: browser
     title: 最高人民法院知识产权法庭
     url: https://ipc.court.gov.cn/zh-cn/index
     track: 程序通识
@@ -147,18 +219,29 @@ layer_b:
 # ---------- 另议（不设全国硬种子） ----------
 # 各地知识产权保护中心预审须知：只影响预审格式时写入简报「另议」，不要写成全国交底硬性要求。
 # 不要把 WIPO / USPTO / EPO、需登录检索站、代办处地址类公告默认当 A。
+# 已撤种子：col2199 你问我答（列表空）、col226 图文直播（空页）、moj.gov.cn 细则答记者问（302 循环）、npc.gov.cn 深链（TLS 失败，改政府网转载）。
 
 # 施行日历样板（简报 §2 必填；以当次打开的局令列表为准，不要只抄本条）。
-# 第84号：2025-11-13 公布，2026-01-01 施行。简报日已过施行日 → 可作为交底硬性要求；未到则只入日历。
+# 第84号：署名 2025-11-10，挂网 2025-11-14，施行 2026-01-01。
+# 第85号：署名 2026-07-28，挂网 2026-07-30，施行 2026-09-01；同时废止局令第76号。
 calendar_examples:
   - id: order_84
     title: 国家知识产权局关于修改《专利审查指南》的决定（局令第84号）
-    published_on: 2025-11-13
+    signed_on: 2025-11-10
+    published_on: 2025-11-14
     effective_on: 2026-01-01
     source_ids: [guide_amend_84, guide_amend_84_gov]
+  - id: order_85
+    title: 专利优先审查管理办法（局令第85号）
+    signed_on: 2026-07-28
+    published_on: 2026-07-30
+    effective_on: 2026-09-01
+    supersedes: [局令第76号《专利优先审查管理办法》（2017）]
+    source_ids: [order_85, order_85_impl]
 
 search_hints:
   - 国家知识产权局 专利审查指南 修改
+  - 国家知识产权局 局令 优先审查
   - 国家知识产权局 智能审查 大模型
   - 国家知识产权局 人工智能 发明专利申请
   - 国家知识产权局 充分公开 创造性
@@ -167,8 +250,9 @@ search_hints:
   - 国家知识产权局 局部外观设计
   - 国家知识产权局 图形用户界面 外观设计 GUI
   - 国家知识产权局 相似外观设计
+  - 国家知识产权局 外观设计 合案申请
   - 国家知识产权局 外观设计 明显区别
-  - 专利法实施细则 修订 国务院 司法部
+  - 专利法实施细则 修订 国务院
   - 全国人民代表大会 专利法 修改决定
   - 最高人民法院知识产权法庭 指导性案例 专利
   - 最高人民法院 专利 司法解释

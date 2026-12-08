@@ -1,13 +1,16 @@
 # exam_policy_backlog — 政策简报合同（附录可含技能进化旁路）
 
-用于 `outputs/exam-policy/POLICY-YYYYMMDD-HHMM.md`。  
-以 Markdown 表实现即可。填写指令见 `skills/patent-exam-policy/prompts/emit_backlog.md`。
+用于 `outputs/exam-policy/POLICY-YYYYMMDD-HHMM.json`（唯一事实源）。  
+HTML 由 `tools/emit_policy_html.py` 生成；Markdown 由 `tools/emit_policy_md.py` 生成，供沉淀。填写指令见 `skills/patent-exam-policy/prompts/emit_backlog.md`。
 
 ```yaml
 $schema: exam_policy_backlog
-version: 4
+version: 5
 id: POLICY-YYYYMMDD-HHMM
 generated_at: ""                 # YYYY-MM-DD HH:MM +08:00
+brief_date: ""                   # YYYY-MM-DD
+window_start: ""
+window_end: ""
 time_window: ""
 scope: all                       # tools | subject_matter | procedure | utility_model | design | all
 status: briefing                 # briefing | draft_pending_confirm | partially_applied | applied | shelved
@@ -21,9 +24,16 @@ sources:
     evidence_level: A            # A | B | C
     layer: A                     # A | B | 另议
     delta: 新出现                # 新出现 | 仍有效 | 已废止
-    published_or_effective: ""
+    signed_on: ""
+    published_on: ""
+    effective_on: ""
     source_title: ""
     source_url: "https://"
+    instrument: ""
+    section: ""
+    excerpt: ""
+    fetch_status: listed         # verified | listed | attach | failed
+    fetched_at: ""
 calendar:
   - id: C1
     instrument: ""               # 局令 / 法律 / 细则名称

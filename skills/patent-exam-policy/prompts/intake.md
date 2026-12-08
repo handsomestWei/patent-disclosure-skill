@@ -13,10 +13,10 @@
 
 ```
 1) 关注范围：审查工具 / 申请客体 / 程序通识 / 实用新型 / 外观 / 全部（默认）？
-2) 时间窗：近 12 个月（默认） / 近 6 个月 / 自定义起止？
+2) 时间窗：近 24 个月基线（默认） / 近 12 个月 / 近 6 个月 / 自定义起止？
 ```
 
-可跳过；跳过则默认：**全部范围 + 近 12 个月**，以中国国知局为主。  
+可跳过；跳过则默认：**全部范围 + 近 24 个月基线**，以中国国知局为主。  
 默认「全部」必须覆盖实用新型明显创造性、局部外观 / GUI / 相似外观、实施细则，并做施行日历（已公布未施行单独成表）。  
 若工作区已有交底定稿（`outputs/` 下带时间戳的 `.md`），简报第 3 节须尝试对照本稿，不必再问。  
 若工作区已有申请产出（`outputs/patent-application/`），第 4 节须尝试对照，不必再问。
@@ -24,12 +24,15 @@
 ## 输出约定
 
 - 目录：`outputs/exam-policy/`（已被 gitignore）  
-- 文件：`POLICY-YYYYMMDD-HHMM.md`（本地时区；分钟两位；内容是政策简报）  
+- 主交付：`POLICY-YYYYMMDD-HHMM.html`（单文件，双击即开）  
+- 底稿：`POLICY-YYYYMMDD-HHMM.json`（唯一事实源）  
+- 沉淀用：`POLICY-YYYYMMDD-HHMM.md`  
 - 默认**不**写 `.status.md`、**不**改 prompts  
 - 技能进化旁路仅在用户点名后走 `apply_after_confirm.md`
 
 ## 下一步
 
-1. **`Read`** `skills/patent-exam-policy/prompts/research.md` → A/B 分层种子、增量、施行日历、抓取  
-2. **`Read`** `skills/patent-exam-policy/prompts/emit_backlog.md` → 写简报（含施行日历、对交底写法、对申请文件写法）  
-3. 展示 **`## 交付后请确认`**（见 guardrails）；**不要**把「全部采纳」当成默认下一步
+1. **`python skills/patent-exam-policy/tools/fetch_sources.py`** → 快照  
+2. **`Read`** `skills/patent-exam-policy/prompts/research.md` → A/B 分层种子、增量、施行日历、抓取  
+3. **`Read`** `skills/patent-exam-policy/prompts/emit_backlog.md` → 写 JSON，出 HTML / Markdown  
+4. 展示 **`## 交付后请确认`**（见 guardrails）；**不要**把「全部采纳」当成默认下一步

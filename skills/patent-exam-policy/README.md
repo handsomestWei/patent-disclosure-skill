@@ -11,9 +11,9 @@
 <tr><th align="left" nowrap width="1%">能力</th><th align="left">说明</th></tr>
 </thead>
 <tbody>
-<tr><td nowrap width="1%"><strong>政策简报</strong></td><td>对照国知局等官网近期口径，整理观点和原文链接；含对交底写法、对申请文件写法（只说明）；默认 <code>outputs/exam-policy/POLICY-*.md</code>，<strong>不改技能</strong></td></tr>
+<tr><td nowrap width="1%"><strong>政策简报</strong></td><td>对照国知局等官网近期口径，整理观点和原文链接；含对交底写法、对申请文件写法（只说明）；默认 <code>outputs/exam-policy/POLICY-*.html</code>（主交付）+ JSON/MD，<strong>不改技能</strong></td></tr>
 <tr><td nowrap width="1%"><strong>可选技能进化</strong></td><td>只有另说「按简报改交底技能」时，才作为旁路改交底包提示词；<strong>不改</strong>申请包</td></tr>
 </tbody>
 </table>
 
-用法：「政策简报」：对照国知局口径，看交底写法/本稿，并提示申请书式；默认不改技能。无需本地样例，联网出清单 → `outputs/exam-policy/POLICY-*.md`。
+用法：「政策简报」：对照国知局口径，看交底写法/本稿，并提示申请书式；默认不改技能。联网采集 → `outputs/exam-policy/POLICY-*.html`（主交付）+ `.json` + `.md`。
