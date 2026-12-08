@@ -1,246 +1,123 @@
-/* 统计仪表盘 */
+/* 统计仪表盘：按年件数、申请人 / 领域占比、领域与 IPC 分布、库内引证概况 */
+
+/* 色块口径：按第一申请人（前 7 家 + 其他）或按领域 */
+function dashGroups(ps) {
+  const byDomain = S.dash === "domain";
+  const pal = assigneePalette(countAssignees(ps));
+  const groups = byDomain ? domainCatalog().filter((c) => ps.some((p) => p.domain === c.name)).map((c) => c.name) : pal.names;
+  return {
+    byDomain,
+    pal,
+    groups,
+    groupOf: (p) => (byDomain ? p.domain || "未分类" : pal.bucket(firstAssignee(p))),
+    colorOf: (g) => (byDomain ? domainVar(g) : pal.colorOf[g] || "var(--other)"),
+  };
+}
+
+function donutSvg(rows, colorOf, attrs) {
+  const size = 156;
+  const c = 78;
+  const r0 = 50;
+  const r1 = 72;
+  const total = rows.reduce((s, r) => s + r[1], 0) || 1;
+  let ang = -Math.PI / 2;
+  const slices = rows.map(([name, n]) => {
+    const a1 = ang + (n / total) * Math.PI * 2;
+    const el = `<path d="${donutSlice(c, c, r0, r1, ang, a1)}" style="fill:${colorOf(name)};stroke:var(--panel);stroke-width:2" ${attrs(name)} data-tip="pie" data-name="${esc(name)}" data-n="${n}" role="button" tabindex="0"/>`;
+    ang = a1;
+    return el;
+  }).join("");
+  return `<svg viewBox="0 0 ${size} ${size}" role="img" aria-label="占比"><circle cx="${c}" cy="${c}" r="${(r0 + r1) / 2}" fill="none" style="stroke:var(--h0)" stroke-width="${r1 - r0}"/>${slices}<text x="${c}" y="${c + 1}" text-anchor="middle" style="font:600 20px var(--font);fill:var(--ink)">${total}</text><text x="${c}" y="${c + 18}" text-anchor="middle" style="font-size:11px;fill:var(--ink-3)">篇</text></svg>`;
+}
+
 function renderDashboard() {
-  const svg = clearSvg();
-  const patents = viewPatents();
-  if (!patents.length) {
-    $("legend").innerHTML = filterLegend();
-    const empty = svgEl("text", { x: 48, y: 64, class: "dash-title" });
-    empty.textContent = domainFilter ? "该领域还没有已读专利。" : "还没有已读专利。";
-    svg.appendChild(empty);
+  const ps = viewPatents();
+  if (!ps.length) {
+    $("#view").innerHTML = `<div class="empty"><b>${S.domain ? "该领域还没有已读专利" : "还没有已读专利"}</b>先用通俗解读入库，再回来看统计。</div>`;
     return;
   }
-  const years = {};
-  const asg = {};
+  const G = dashGroups(ps);
   const byYear = {};
-  patents.forEach((p) => {
-    const y = yearOf(p);
-    const a = firstAssignee(p);
-    years[y] = (years[y] || 0) + 1;
-    (byYear[y] ||= []).push(p);
-    asg[a] = (asg[a] || 0) + 1;
-  });
-  const pal = assigneePalette(asg);
-  const byBucket = {};
-  patents.forEach((p) => {
-    const b = pal.bucket(firstAssignee(p));
-    (byBucket[b] ||= []).push(p);
-  });
-  const numYears = Object.keys(years)
-    .filter((y) => y !== "未标年")
-    .sort();
-  const ykeys = years["未标年"] ? numYears.concat(["未标年"]) : numYears;
-  const maxY = Math.max(...Object.values(years), 1);
-  const pieRows = pal.names.map((name) => [name, (byBucket[name] || []).length]).filter((r) => r[1]);
-  const pieTotal = pieRows.reduce((s, r) => s + r[1], 0) || 1;
-  $("legend").innerHTML =
-    pal.names
-      .map((name) => {
-        const n = (byBucket[name] || []).length;
-        const label = name === ASG_OTHER ? `${ASG_OTHER}（${pal.rest.length} 家）` : shortAssignee(name);
-        return `<span><i class="swatch" style="background:${pal.colorOf[name]}"></i>${label} ${n}</span>`;
-      })
-      .join("") + filterLegend();
+  ps.forEach((p) => { (byYear[yearOf(p)] ||= []).push(p); });
+  const numYears = Object.keys(byYear).filter((y) => y !== "未标年").sort();
+  const ykeys = byYear["未标年"] ? numYears.concat(["未标年"]) : numYears;
+  const maxY = Math.max(...ykeys.map((y) => byYear[y].length), 1);
+  // 纵轴刻度取整齐的步长
+  const yStep = maxY <= 4 ? 1 : maxY <= 8 ? 2 : maxY <= 12 ? 3 : maxY <= 20 ? 5 : Math.ceil(maxY / 20) * 5;
+  const yTicks = [];
+  for (let t = 0; t < maxY; t += yStep) yTicks.push(t);
+  yTicks.push(maxY);
+  const tickPct = (yStep / maxY) * 100;
+  const yearLabel = (y) => (y === "未标年" ? "未标年" : `${y} 年`);
+  const cols = ykeys.map((y) => {
+    const items = byYear[y];
+    const parts = {};
+    items.forEach((p) => { (parts[G.groupOf(p)] ||= []).push(p); });
+    const segs = G.groups.filter((g) => parts[g]).map((g) => `<i data-list="seg:${esc(y)}|${esc(g)}" data-tip="seg" data-name="${esc(g)}" data-y="${esc(y)}" data-n="${parts[g].length}" style="height:${(parts[g].length / maxY) * 100}%;background:${G.colorOf(g)}"></i>`).join("");
+    return `<div class="bcol" data-list="year:${esc(y)}" data-tip="year" data-y="${esc(y)}" data-n="${items.length}" role="button" tabindex="0"><span class="bn">${items.length}</span><div class="bstack">${segs}</div></div>`;
+  }).join("");
+  const count = {};
+  ps.forEach((p) => { const g = G.groupOf(p); count[g] = (count[g] || 0) + 1; });
+  const rows = G.groups.map((g) => [g, count[g] || 0]).filter((r) => r[1]);
+  const total = ps.length;
+  const legendName = (g) => (g === ASG_OTHER ? `${ASG_OTHER}（${G.pal.rest.length} 家）` : g);
+  // 「其他申请人」没有对应的人，不可点
+  const attrs = (g) => {
+    if (G.byDomain) return `data-domain="${esc((domainCatalog().find((c) => c.name === g) || {}).id || g)}"`;
+    return g === ASG_OTHER ? "" : `data-asg="${esc(g)}"`;
+  };
+  const shortName = (g) => (G.byDomain ? g : shortAssignee(g));
+  const legendRows = rows.map(([g, n]) => {
+    const tag = attrs(g) ? "button" : "div";
+    return `<${tag} class="lrow w4" ${attrs(g)} title="${esc(g)}"><i class="sw" style="background:${G.colorOf(g)}"></i><span class="t">${esc(shortName(g))}</span><span class="mono">${Math.round((n / total) * 100)}%</span><span class="mono">${n}</span></${tag}>`;
+  }).join("");
+  const barLegend = rows.map(([g, n]) => `<span class="tg" title="${esc(legendName(g))}"><i class="sw" style="background:${G.colorOf(g)}"></i><span class="lt">${esc(shortName(g))}</span> ${n}</span>`).join("");
+  const domRows = domainCatalog().filter((c) => ps.some((p) => p.domain === c.name)).map((c) => {
+    const n = ps.filter((p) => p.domain === c.name).length;
+    return `<button class="hbar" data-domain="${esc(c.id)}" title="只看「${esc(c.name)}」"><span class="hn"><i class="sw" style="background:${domainVar(c.name)}"></i>${esc(c.name)}</span><span class="mono">${n}</span><span class="track"><i style="width:${(n / total) * 100}%;background:${domainVar(c.name)}"></i></span></button>`;
+  }).join("");
+  const ipcs = ipcTop(ps, 10);
+  const ipcMax = Math.max(...ipcs.map((x) => x.n), 1);
+  const ipcRows = ipcs.map((x) => `<button class="hbar" data-list="ipc:${esc(x.code)}"><span class="hn"><span class="mono" style="color:var(--ink)">${esc(x.code)}</span><span class="m">${esc(x.zh || "")}</span></span><span class="mono">${x.n}</span><span class="track"><i style="width:${(x.n / ipcMax) * 100}%;background:var(--accent)"></i></span></button>`).join("");
+  const cs = citeStats(ps);
+  const nearScores = ps.map((p) => ((p.nearest || [])[0] || {}).score).filter((x) => typeof x === "number");
+  const avgNear = nearScores.length ? nearScores.reduce((a, b) => a + b, 0) / nearScores.length : 0;
 
-  const x0 = 56;
-  const y0 = 64;
-  const x1 = 500;
-  const y1 = 418;
-  const visW = x1 - x0;
-  const n = Math.max(ykeys.length, 1);
-  const slot = Math.max(44, visW / n);
-  const contentW = slot * n;
-  const needScroll = contentW > visW + 0.5;
-  dashScroll.x0 = x0;
-  dashScroll.x1 = x1;
-  dashScroll.y0 = y0 - 28;
-  dashScroll.y1 = 478;
-  dashScroll.vis = visW;
-  dashScroll.content = contentW;
-  dashScroll.max = Math.max(0, contentW - visW);
-  dashScroll.active = needScroll;
-  dashScroll.x = Math.max(0, Math.min(dashScroll.max, dashScroll.x));
+  $("#view").innerHTML = `<div class="kpis">
+      <div class="kpi"><b>${ps.length}</b><span>篇已读</span><small>${S.domain ? "当前领域内" : "全库"}</small></div>
+      <div class="kpi"><b>${cs.edges.length}</b><span>条库内引证</span><small>两端都已读才算</small></div>
+      <div class="kpi"><b>${cs.withCite}</b><span>篇带引证记录</span><small>含库外文献</small></div>
+      <div class="kpi"><b>${avgNear ? avgNear.toFixed(2) : "—"}</b><span>最近邻平均相似度</span><small>只说明解读短文像</small></div>
+    </div>
+    <div class="dash">
+      <div class="dcard c8"><div class="card-h">按年件数<span class="r">申请日优先，否则公开日 · 点柱看那一年</span></div>
+        <div class="bars-wrap"><div class="yax">${yTicks.map((t) => `<span style="bottom:${(t / maxY) * 100}%">${t}</span>`).join("")}</div>
+          <div><div class="bplot" style="--tick:${tickPct.toFixed(3)}%"><div class="bars">${cols}</div></div><div class="xlab">${ykeys.map((y) => `<span>${esc(y)}</span>`).join("")}</div></div></div>
+        <div class="chips" style="margin-top:12px">${barLegend}</div></div>
+      <div class="dcard c4"><div class="card-h">${G.byDomain ? "领域占比" : "申请人占比"}<span class="r">按第一申请人</span></div><div class="donut-wrap">${donutSvg(rows, G.colorOf, attrs)}<div class="lrows">${legendRows}</div></div></div>
+      <div class="dcard c6"><div class="card-h">领域分布<span class="r">点一行只看该领域</span></div><div class="hbars">${domRows}</div></div>
+      <div class="dcard c6"><div class="card-h">IPC 小类<span class="r">前 ${ipcs.length} · 点一行看专利</span></div><div class="hbars">${ipcRows || '<div class="muted">还没有 IPC 小类。</div>'}</div></div>
+    </div>`;
+}
 
-  const titleL = svgEl("text", { x: x0, y: 28, class: "dash-title" });
-  titleL.textContent = "按年件数（色块=申请人）";
-  svg.appendChild(titleL);
-  const xCap = svgEl("text", { x: x0, y: 44, class: "dash-tick" });
-  xCap.textContent = needScroll ? "申请日优先，否则公开日 · 条多时可左右拖动" : "年份：申请日优先，否则公开日";
-  svg.appendChild(xCap);
-  appendPlotPaper(svg, x0, y0, x1, y1, { stroke: false });
-  svg.appendChild(
-    svgEl("line", { x1: x0, y1: y1, x2: x1, y2: y1, stroke: "var(--line)", "stroke-width": "1.2" })
-  );
-  svg.appendChild(
-    svgEl("line", { x1: x0, y1: y0, x2: x0, y2: y1, stroke: "var(--line)", "stroke-width": "1.2" })
-  );
-  const labeled = new Set([0, Math.round(maxY / 2), maxY]);
-  [0, 0.25, 0.5, 0.75, 1]
-    .map((t) => Math.round(maxY * t))
-    .filter((tick, i, arr) => arr.indexOf(tick) === i)
-    .forEach((tick) => {
-      const yy = y1 - (tick / Math.max(maxY, 1)) * (y1 - y0 - 8);
-      const strong = labeled.has(tick);
-      svg.appendChild(
-        svgEl("line", {
-          x1: x0,
-          y1: yy,
-          x2: x1,
-          y2: yy,
-          stroke: "var(--line)",
-          "stroke-width": strong ? "1" : "0.8",
-          opacity: strong ? "0.7" : "0.32",
-        })
-      );
-      if (strong) {
-        const lab = svgEl("text", { x: x0 - 8, y: yy + 4, "text-anchor": "end", class: "dash-tick" });
-        lab.textContent = String(tick);
-        svg.appendChild(lab);
-      }
-    });
-
-  const defs = svgEl("defs", {});
-  const clip = svgEl("clipPath", { id: "dash-clip" });
-  clip.appendChild(
-    svgEl("rect", {
-      x: x0,
-      y: y0 - 28,
-      width: visW,
-      height: y1 - y0 + 56,
-    })
-  );
-  defs.appendChild(clip);
-  svg.appendChild(defs);
-
-  const clipped = svgEl("g", { "clip-path": "url(#dash-clip)" });
-  const bars = svgEl("g", { id: "dash-bars" });
-  const bw = Math.max(18, Math.min(40, slot * 0.55));
-  ykeys.forEach((y, i) => {
-    const items = byYear[y] || [];
-    const count = items.length;
-    const fullH = count ? Math.max(8, (count / maxY) * (y1 - y0 - 16)) : 0;
-    const cx = x0 + slot * i + slot / 2;
-    const grouped = {};
-    items.forEach((p) => {
-      const b = pal.bucket(firstAssignee(p));
-      (grouped[b] ||= []).push(p);
-    });
-    let yb = y1;
-    pal.names.forEach((name) => {
-      const part = grouped[name];
-      if (!part || !part.length) return;
-      const h = fullH * (part.length / count);
-      yb -= h;
-      const seg = svgEl("rect", {
-        x: cx - bw / 2,
-        y: yb,
-        width: bw,
-        height: Math.max(h, 1.2),
-        fill: pal.colorOf[name],
-      });
-      seg.style.cursor = "pointer";
-      const tip = svgEl("title", {});
-      tip.textContent = `${y === "未标年" ? "未标年" : y} · ${name} · ${part.length}`;
-      seg.appendChild(tip);
-      seg.addEventListener("click", () =>
-        showDashList(
-          `${y === "未标年" ? "未标年" : y + " 年"} · ${name === ASG_OTHER ? ASG_OTHER : shortAssignee(name)}`,
-          "该年该申请人",
-          part
-        )
-      );
-      bars.appendChild(seg);
-    });
-    if (count) {
-      const num = svgEl("text", { x: cx, y: y1 - fullH - 8, "text-anchor": "middle", class: "dash-count" });
-      num.textContent = String(count);
-      num.style.pointerEvents = "none";
-      bars.appendChild(num);
-    }
-    const lab = svgEl("text", { x: cx, y: y1 + 20, "text-anchor": "middle", class: "dash-tick" });
-    lab.textContent = y === "未标年" ? "未标年" : y;
-    lab.style.cursor = "pointer";
-    lab.addEventListener("click", () =>
-      showDashList(y === "未标年" ? "未标年" : `${y} 年`, "申请日优先，否则公开日", items)
-    );
-    bars.appendChild(lab);
-  });
-  clipped.appendChild(bars);
-  svg.appendChild(clipped);
-
-  if (needScroll) {
-    const trackY = 456;
-    svg.appendChild(
-      svgEl("rect", {
-        id: "dash-track",
-        x: x0,
-        y: trackY,
-        width: visW,
-        height: 10,
-        rx: 5,
-        fill: "var(--fill2)",
-        stroke: "var(--line)",
-        "stroke-width": "1",
-        cursor: "pointer",
-      })
-    );
-    const thumb = svgEl("rect", {
-      id: "dash-thumb",
-      x: x0,
-      y: trackY + 1,
-      width: 28,
-      height: 8,
-      rx: 4,
-      fill: "var(--muted)",
-    });
-    thumb.style.cursor = "pointer";
-    svg.appendChild(thumb);
+/* 清单类抽屉：某一年、某格色块、某个 IPC 小类 */
+function openListKey(key) {
+  const i = key.indexOf(":");
+  const kind = key.slice(0, i);
+  const arg = key.slice(i + 1);
+  const all = viewPatents();
+  const G = dashGroups(all);
+  const sel = { t: "list", id: key, items: () => [] };
+  if (kind === "year") {
+    Object.assign(sel, { tag: "按年件数", title: arg === "未标年" ? "未标年" : `${arg} 年`, note: "申请日优先，否则公开日。", items: () => all.filter((p) => yearOf(p) === arg) });
+  } else if (kind === "seg") {
+    const j = arg.indexOf("|");
+    const y = arg.slice(0, j);
+    const g = arg.slice(j + 1);
+    Object.assign(sel, { tag: `年份 × ${G.byDomain ? "领域" : "申请人"}`, title: `${y === "未标年" ? "未标年" : y + " 年"} · ${g}`, note: "申请日优先，否则公开日；申请人按第一申请人。", items: () => all.filter((p) => yearOf(p) === y && G.groupOf(p) === g) });
+  } else {
+    const sub = ipcPrefix({ ipc_codes: [arg], ipc: arg });
+    Object.assign(sel, { tag: "IPC 小类", title: ipcAxisLabel(sub), note: "按每篇记载的 IPC 小类归入；一篇有多个小类会出现在多处。", items: () => all.filter((p) => ipcPrefixesOf(p).includes(sub)) });
   }
-  applyDashScroll();
-
-  const pcx = 720;
-  const pcy = 250;
-  const r1 = 112;
-  const r0 = 58;
-  const titleR = svgEl("text", { x: 548, y: 28, class: "dash-title" });
-  titleR.textContent = "申请人占比";
-  svg.appendChild(titleR);
-  appendPlotPaper(svg, pcx - r1 - 18, pcy - r1 - 18, pcx + r1 + 18, pcy + r1 + 18, {
-    rx: String(r1 + 18),
-    stroke: false,
-  });
-  let ang = -Math.PI / 2;
-  pieRows.forEach(([name, count]) => {
-    const slice = (count / pieTotal) * Math.PI * 2;
-    const a1 = ang + slice;
-    const path = svgEl("path", {
-      d: donutSlice(pcx, pcy, r0, r1, ang, a1),
-      fill: pal.colorOf[name],
-      stroke: "#fff",
-      "stroke-width": "2",
-    });
-    path.style.cursor = "pointer";
-    const tip = svgEl("title", {});
-    tip.textContent = `${name} · ${count} 篇（${Math.round((count / pieTotal) * 100)}%）`;
-    path.appendChild(tip);
-    path.addEventListener("click", () =>
-      showDashList(name === ASG_OTHER ? `${ASG_OTHER}（${pal.rest.length} 家）` : name, "第一申请人", byBucket[name] || [])
-    );
-    svg.appendChild(path);
-    if (slice > 0.35) {
-      const mid = ang + slice / 2;
-      const lx = pcx + Math.cos(mid) * ((r0 + r1) / 2);
-      const ly = pcy + Math.sin(mid) * ((r0 + r1) / 2);
-      const pct = svgEl("text", { x: lx, y: ly + 4, "text-anchor": "middle", class: "dash-count hot" });
-      pct.textContent = String(count);
-      pct.style.pointerEvents = "none";
-      svg.appendChild(pct);
-    }
-    ang = a1;
-  });
-  const hub = svgEl("text", { x: pcx, y: pcy - 2, "text-anchor": "middle", class: "dash-count" });
-  hub.textContent = String(pieTotal);
-  svg.appendChild(hub);
-  const hub2 = svgEl("text", { x: pcx, y: pcy + 16, "text-anchor": "middle", class: "dash-tick" });
-  hub2.textContent = "篇";
-  svg.appendChild(hub2);
+  select(sel);
 }
