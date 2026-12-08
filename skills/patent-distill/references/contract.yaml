@@ -34,3 +34,111 @@ points_per_disclosure: [one_core, few_cores, view_set]
 support_rule: [every_independent_limitation_has_embodiment, view_consistency]
 figure_binding: [claim_order, figure_order, loose, design_views]
 layout_pattern: [core_plus_peripheral]
+
+# 给人看的中文。校验仍用上面的英键；emit_distill_html.py 运行时加载本节，不在程序里写死对照。
+zh:
+  patent_type:
+    invention: 发明
+    utility_model: 实用新型
+    design: 外观
+  ownership:
+    own: 自有
+    third_party: 第三方
+  tracks:
+    style: 文风
+    strategy: 思路
+  input_role:
+    disclosure: 交底
+    application: 申请文件
+    publication: 公开文本
+    publication_a: 发明公布
+    publication_b: 授权公告
+  style_kind:
+    application: 申请文件
+  status:
+    draft: 未确认
+    confirmed: 已确认
+  strength:
+    none: 无
+    weak: 弱
+    strong: 强
+    observe: 观察
+  independent_grain:
+    object_only: 主题名称
+    structure_relation: 结构关系
+    method_steps: 方法步骤
+    module_relation: 模块关系
+    key_parameter: 关键参数
+    appearance_overall: 外观整体
+  independent_count:
+    single: 一条独权
+    method_then_system: 方法再系统
+    product_only: 仅产品
+    multiple: 多条独权
+    design_article: 外观物品
+  dependent_layer:
+    preferred_param: 优选参数
+    branch: 分支
+    system_map: 系统映射
+    embodiment: 实施例
+  leave_in_spec:
+    extra_embodiment: 额外实施例
+    numeric_example: 数值例
+    alternative: 替代方案
+    none: 无
+  never_in_independent:
+    numeric_range: 数值范围
+    brand: 品牌
+    effect_only: 仅效果
+    optional_feature: 可选特征
+    none: 无
+  point_split:
+    necessary_vs_preferred: 必要 / 优选
+    design_views: 外观视图
+  points_per_disclosure:
+    one_core: 一个核心
+    few_cores: 少数核心
+    view_set: 视图组
+  support_rule:
+    every_independent_limitation_has_embodiment: 独权特征均有实施例
+    view_consistency: 视图一致
+  figure_binding:
+    claim_order: 按权要顺序
+    figure_order: 按图号
+    loose: 松散
+    design_views: 外观视图
+  layout_pattern:
+    core_plus_peripheral: 核心 + 外围
+  dest:
+    independent: 进独权
+    dependent: 进从属
+    spec: 仅说明书
+    gap: 交底有申请无
+  bool:
+    "true": 是
+    "false": 否
+    "True": 是
+    "False": 否
+
+zh_field:
+  claims:
+    independent_grain: 独权卡住哪一层
+    independent_count: 独权条数
+    dependent_layers: 从属层
+    leave_in_spec: 留在说明书
+    never_in_independent: 不进独权
+  spec:
+    support_rule: 支持规则
+    extra_embodiments: 是否多写未请求保护的实施例
+    figure_binding: 附图绑定
+  disclosure:
+    point_split: 点怎么切
+    points_per_disclosure: 一篇几个核心
+    unclaimed_in_chapter6: 第六章是否留未升为保护点的实施例
+  layout:
+    enabled: 周边布局
+    pattern: 布局模式
+  apply:
+    when_writing_disclosure: 写交底时
+    when_writing_claims: 写权要时
+    when_writing_spec: 写说明书时

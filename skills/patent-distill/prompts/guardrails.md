@@ -37,6 +37,7 @@
 
 ```bash
 python skills/patent-distill/tools/validate_distill.py --dir outputs/patent-distill/{档案id}
+python skills/patent-distill/tools/emit_distill_html.py --dir outputs/patent-distill/{档案id}
 ```
 
-`DISTILL_OK` 之前不要交付。对话末块用 `delivery_confirm.md`。
+`DISTILL_OK` 与 `DISTILL_HTML` 之前不要交付。HTML 给人看，不回写、不当写作输入。对话末块用 `delivery_confirm.md`。

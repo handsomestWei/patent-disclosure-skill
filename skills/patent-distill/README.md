@@ -14,7 +14,7 @@
 <tr><td nowrap width="1%"><strong>文风</strong></td><td>同一专利类型的多份申请合并成一份。记下多份共有的章节口气；只出现一次的标成不稳定</td></tr>
 <tr><td nowrap width="1%"><strong>思路</strong></td><td>交底里的点对照最终权要：进独权、进从属、只留说明书，还是申请时没写。机器读 <code>playbook.yaml</code></td></tr>
 <tr><td nowrap width="1%"><strong>观察和推测分开</strong></td><td>看得到的切法才能进入 playbook。动机和「为什么不申请」留在观察稿的推测节</td></tr>
-<tr><td nowrap width="1%"><strong>产出</strong></td><td>目录是 <code>outputs/patent-distill/{档案}/</code></td></tr>
+<tr><td nowrap width="1%"><strong>产出</strong></td><td>目录是 <code>outputs/patent-distill/{档案}/</code>。给人看的是单文件 HTML（对照表风格）；写作包仍读 Markdown / YAML</td></tr>
 </tbody>
 </table>
 
