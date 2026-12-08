@@ -1,0 +1,25 @@
+# 立项校验 / 围栏可行性评分表合同（不是高价值达标认定）
+# 表定义在 references/scorecards/；案件作答在 outputs/{案件}/fence/scorecard.yaml
+version: 1
+
+# 表定义（scorecards/*.yaml）须含：
+#   id, title_zh, disclaimer_zh, groups[], items[], thresholds
+# item: id, group, prompt_zh, look_in_zh, scores{0,1,2}, missing: unscored|zero
+# thresholds.open_fence: min_earned_on{groups,value}, require_scored_groups, min_item,
+#                       economic_unscored_ok, economic_cannot_open_alone
+# thresholds.borderline: min_earned_on{groups,value}
+# 作答：items.<id>.score 为 0|1|2 或 null（未决）+ evidence
+# 结论由脚本按 thresholds 计算，写进布局页面的「立项校验」页签；不另写说明稿
+
+required_table_keys:
+  - id
+  - title_zh
+  - disclaimer_zh
+  - groups
+  - items
+  - thresholds
+
+required_answer_keys:
+  - scorecard_id
+  - disclosure_md
+  - items

@@ -2,7 +2,7 @@
 
 # 中国专利.skill
 
-> 专利点挖掘、交底书（发明/实用/外观）与申请文件编写；专利蒸馏；按图或权要等多条件检索；通俗解读专利和地图探索；审查政策解读；辅助审查答复。
+> 专利点挖掘、交底书（发明/实用/外观）与申请文件编写；保护型 1+N 专利布局；专利蒸馏；按图或权要等多条件检索；通俗解读专利和地图探索；审查政策解读；辅助审查答复。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue.svg)](https://www.python.org/)
@@ -124,9 +124,16 @@
 <tr>
 <td nowrap><a href="skills/patent-disclosure/README.md"><code style="white-space:nowrap">patent-disclosure</code></a></td>
 <td nowrap>交底书编写</td>
-<td>不会写专利也没关系：材料丢进来，挖出真正能保护的点、查一圈在先技术，直接变成能交差的交底书（发明 / 实用新型 / 外观）。有现成专利当范文，可先蒸馏再照着写。首篇定稿后还可做保护型 1+N 专利布局</td>
+<td>不会写专利也没关系：材料丢进来，挖出真正能保护的点、查一圈在先技术，直接变成能交差的交底书（发明 / 实用新型 / 外观）。有现成专利当范文，可先蒸馏再照着写</td>
 <td>「交底书」</td>
 <td nowrap><a href="skills/patent-disclosure/README.md">详情</a></td>
+</tr>
+<tr>
+<td nowrap><a href="skills/patent-layout/README.md"><code style="white-space:nowrap">patent-layout</code></a></td>
+<td nowrap>专利布局</td>
+<td>护自己的核心：1 件核心 + N 件外围。分解、突围、功效矩阵、立项，出一份可确认的单文件页面；确认后再分件写交底。交底 Word、申请文件或已公开专利都能当起点</td>
+<td>「专利布局」· 「专利围栏」· 「族树」</td>
+<td nowrap><a href="skills/patent-layout/README.md">详情</a></td>
 </tr>
 <tr>
 <td nowrap><a href="skills/patent-application/README.md"><code style="white-space:nowrap">patent-application</code></a></td>
@@ -219,7 +226,7 @@
 
 ## 参考文档
 
-- [技能入口与 Agent 流程](SKILL.md)（交底 / 申请文件 / 案卷会稿 / 著录检索 / 解读 / 政策简报 / 审查答复）
+- [技能入口与 Agent 流程](SKILL.md)（交底 / 专利布局 / 申请文件 / 案卷会稿 / 著录检索 / 解读 / 政策简报 / 审查答复）
 - [详细安装说明](INSTALL.md)
 - [Obsidian 安装与可选社区插件（Windows）](skills/patent-reader/docs/obsidian-setup-guide.md)
 

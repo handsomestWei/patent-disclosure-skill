@@ -12,15 +12,15 @@ user-invocable: false
 
 ## 何时用
 
-用户说读专利、给出公开号或 PDF 且目标是「读懂」，或 `/patent-read`、`/读专利`。用户给的公开号本身是海外号，即按海外件读，不另需口令；只读这一件，不顺带做海外检索。对照表派工缺 `claim_features.json` 或 `description_paragraphs.json` 时由对照表点名进入。对照表只要这两份文件，不写笔记、不入库。
+用户说读专利、给出公开号或 PDF 且目标是「读懂」，或 `/patent-read`、`/读专利`。用户给的公开号本身是海外号，即按海外件读，不另需口令；只读这一件，不顺带做海外检索。对照表派工缺 `claim_features.json` 或 `description_paragraphs.json` 时由对照表点名进入。对照表只要这两份文件，不写笔记、不入库。布局包派工缺 `claim_features.json` 时由布局点名进入：要特征行和通俗笔记，不入库、不做图谱。
 
 ## 输入
 
-公开号（中国或海外）、专利 PDF、或粘贴的权利要求/说明书。对照表派工时默认把从属权也拆进 `claim_features.json`，并保留 `description_paragraphs.json`。
+公开号（中国或海外）、专利 PDF、或粘贴的权利要求/说明书。对照表派工时默认把从属权也拆进 `claim_features.json`，并保留 `description_paragraphs.json`。布局派工同样拆从权，并写出通俗笔记。
 
 ## 步骤
 
-1. **`Read`** `prompts/patent_plain_reader.md`。对照表派工只做到该文件「对照表派工」段，不写笔记
+1. **`Read`** `prompts/patent_plain_reader.md`。对照表派工只做到该文件「对照表派工」段，不写笔记。布局派工做到写出 `claim_features.json` 与通俗笔记，不入库、不做图谱
 2. 用户要读懂、且为实用新型或外观：**`Read`** `prompts/type_hooks.md` + `prompts/fill_*`
 3. 笔记 / 自检：`obsidian_ofm_companion.md`、`patent_reader_self_check.md`
 

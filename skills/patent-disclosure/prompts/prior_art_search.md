@@ -280,10 +280,3 @@
 | 1.1 检索说明 | 实际渠道名 + 检索词 | `cnipa_epub_search.py`、Playwright、MCP、是否降级 |
 
 查新笔记（Agent 内部或对话留档）仍可记录是否调用脚本、是否降级 WebSearch。
-
-## 保护型 1+N 旁路里的查新
-
-主路径 Step 5 按上文执行。旁路两处：主路径已走 **A0** 则同样用该 MCP；否则用本包 `tools/crawl/cnipa_epub_search.py`，一词一页：
-
-1. **填功效矩阵密度**：手段词 + 功效词；没跑过的格子标 `unchecked`。  
-2. **分件成文前**：只搜本件 `necessary_features`，写入该篇 1.1。

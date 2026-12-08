@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="generator" content="中国专利.skill · patent-layout">
+<title>__DOC_TITLE__</title>
+<script>
+(function () {
+  var pref = 'auto';
+  try { pref = JSON.parse(localStorage.getItem('pf:theme') || '"auto"'); } catch (e) { pref = 'auto'; }
+  var dark = pref === 'dark' || (pref === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+})();
+</script>
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<noscript><!--__NOSCRIPT__--></noscript>
+<div id="app" hidden>
+  <header class="app-head">
+    <div class="brand"><b>中国专利.skill</b><span>专利布局 · 保护型 1+N</span></div>
+    <div class="title">
+      <h1 id="h-title"></h1>
+      <div class="meta" id="h-meta"></div>
+    </div>
+    <div class="head-actions">
+      <button class="btn" id="btn-print" type="button" title="打印或另存为 PDF">
+        <svg class="i" viewBox="0 0 24 24"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg><span>打印 / PDF</span>
+      </button>
+      <button class="btn icon" id="btn-theme" type="button"></button>
+      <span class="gh-row" id="gh" hidden></span>
+    </div>
+  </header>
+  <div class="notice" id="notice"></div>
+  <main>
+    <section class="summary" id="summary"></section>
+    <div class="toolbar">
+      <nav class="tabs" id="tabs" role="tablist"></nav>
+      <div class="filters" id="filters"></div>
+    </div>
+    <div class="whatif-bar" id="whatif-bar" hidden></div>
+    <section id="view"></section>
+  </main>
+  <aside class="drawer" id="drawer" aria-label="详情">
+    <div class="dr-head" id="dr-head"></div>
+    <div class="dr-body" id="dr-body"></div>
+  </aside>
+  <div class="tip" id="tip" hidden></div>
+  <div class="toast" id="toast"></div>
+</div>
+<div id="print-root"></div>
+<script id="fence-data" type="application/json">/*__FENCE_DATA__*/</script>
+<script>
+/*__JS__*/
+</script>
+</body>
+</html>

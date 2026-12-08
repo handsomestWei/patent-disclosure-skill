@@ -12,6 +12,8 @@ skills/patent-reader/examples/example_patent_reader/**
 # 国知局抓取结果缓存
 skills/patent-disclosure/tools/crawl/_last_result*.html
 skills/patent-disclosure/tools/crawl/_last_home.html
+skills/patent-layout/tools/crawl/_last_result*.html
+skills/patent-layout/tools/crawl/_last_home.html
 skills/patent-search/tools/_last_result*.html
 skills/patent-reader/tools/crawl/_last_result*.html
 

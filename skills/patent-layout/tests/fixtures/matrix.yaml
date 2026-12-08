@@ -1,0 +1,95 @@
+version: 2
+means:
+  - id: m1
+    label: 摩擦打滑限矩
+  - id: m2
+    label: 双关节同侧固连
+  - id: m3
+    label: 平行四边形腿驱动
+  - id: m4
+    label: 中空轴走线
+  - id: m5
+    label: 无限矩硬连接
+  - id: m6
+    label: 双电机同侧布置
+  - id: m7
+    label: 腿部风道散热
+effects:
+  - id: e1
+    label: 冲击下保护减速器
+  - id: e2
+    label: 长期往复磨损均匀
+  - id: e3
+    label: 线缆不外挂不疲劳
+  - id: e4
+    label: 关节内部电机可散热
+cells:
+  - mean: m1
+    effect: e1
+    density: sparse
+    node_id: C1
+    query: 机器人关节 摩擦打滑 限矩
+    hits: 14
+    pubs: [CN109591045B, CN209364654U, CN109591045A]
+    note: 演示检索格。公开号为宇树已公开文献，命中数示意，不是当场检索结果。
+  - mean: m1
+    effect: e2
+    density: sparse
+    node_id: C1
+    query: 关节 减速器 打滑 磨损
+    hits: 9
+    pubs: [CN109591045B, CN109941369B]
+    note: 演示检索格。
+  - mean: m2
+    effect: e1
+    density: sparse
+    node_id: P3
+    query: 双关节 电机固定端 足式机器人
+    hits: 3
+    pubs: [CN109176595B]
+    note: 演示检索格。
+  - mean: m3
+    effect: e1
+    density: sparse
+    node_id: P4
+    query: 四足 平行四边形 髋关节
+    hits: 11
+    pubs: [CN106904226B, CN106904226A]
+    note: 演示检索格。
+  - mean: m3
+    effect: e2
+    density: unchecked
+  - mean: m4
+    effect: e3
+    density: sparse
+    node_id: P1
+    query: 关节 中空 走线 轴孔
+    hits: 6
+    pubs: [CN209364654U]
+    note: 演示检索格。
+  - mean: m5
+    effect: e1
+    density: dense
+    query: 机器人关节 减速器 硬连接
+    hits: 63
+    pubs: [CN208738961U, CN106904226A, CN210437291U]
+    note: 演示「公开方案已较多」的格子。CN208738961U 为宇树后案引用的在先腿部散热结构。
+  - mean: m6
+    effect: e4
+    density: sparse
+    node_id: P2
+    query: 双电机 同侧 足式 布线
+    hits: 8
+    pubs: [CN109941369B, CN109176595B]
+    note: 演示检索格。
+  - mean: m6
+    effect: e1
+    density: unchecked
+  - mean: m7
+    effect: e2
+    density: dense
+    node_id: P6
+    query: 四足 关节 风扇 散热
+    hits: 41
+    pubs: [CN210437291U, CN220662257U]
+    note: 演示检索格。散热结构公开方案较多。

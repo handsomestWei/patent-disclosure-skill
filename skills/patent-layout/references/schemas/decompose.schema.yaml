@@ -1,0 +1,8 @@
+# 技术分解（保护型 1+N 第一步）
+# outputs/{案件}/fence/decompose.yaml
+version: 1
+
+# source_disclosure: 核心件路径
+# nodes[].layer: principle | module | chain | scenario
+# 每条须有 source（核心件章节或材料路径），禁止无出处节点
+# 材料里出现过的替代做法收进 module，突围时会用到

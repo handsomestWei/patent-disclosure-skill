@@ -1,0 +1,31 @@
+# 保护型 1+N 族树
+# outputs/{案件}/fence/family.yaml
+version: 2
+
+# title 须含「专利布局」，并点明保护型 1+N
+# strategy: 仅 protective（护自己的核心；禁止制衡型围别人）
+# source_disclosure: 核心件路径；source_kind: disclosure | draft | application | patent
+# case_title / protect_target: 页面标题与保护圈中心文字
+# geography_note: 本趟只出中国交底
+# filing_note: 提交顺序提示（只是提示，具体由代理人定）
+#
+# nodes[].role: core | satellite
+# nodes[].batch: now | next | reserve；next / reserve 须写 trigger
+# nodes[].patent_type: invention | utility_model | design
+# nodes[].matrix_density: dense | sparse | unchecked；须与所在矩阵格一致
+# nodes[].material_ok: false 时不得列为本轮
+# nodes[].blocks: 挡住哪几条绕行路线（R 编号）
+# nodes[].why: 为何单独立项 / 为何先放下
+# nodes[].disclosure_md: 写出交底后回填的路径（可选）
+#
+# core:
+#   existing: true 表示已申请 / 已授权，本轮不重写，不写 slim*
+#   slim_note + slim[{item,to,how}]: 从核心件拿掉什么、去了哪里
+#   skeleton.independent: 留在独权的 F 编号
+#   skeleton.dependents[{id,text,parent?,note?,blocks?}]: 从属退路 K1…，可嵌套
+# satellite:
+#   n_class: improve | alternative | scenario | chain
+#   distinct_from_core: 必填，且不得与核心必要特征逐字相同
+#
+# 本轮核心 ≤ 2 件、外围 ≤ 3 件
+# 页面由 tools/emit_fence_html.py 从本文件生成；不另写说明稿，禁止手写 HTML

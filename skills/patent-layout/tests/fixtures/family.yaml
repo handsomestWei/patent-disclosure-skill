@@ -1,0 +1,131 @@
+version: 2
+title: 专利布局 · 保护型1+N
+strategy: protective
+case_id: layout-demo
+case_title: 演示用机器人关节（已公开专利号）
+protect_target: 机器人关节 · 冲击下保护减速器
+source_disclosure: CN109591045B
+source_kind: patent
+geography_note: 本趟只出中国交底。测试夹具用已公开专利号，不是对权利人或产品的评价、布局建议或法律意见。
+filing_note: 测试夹具。为把「本轮 4 件」页面跑全，C1 仍标为本轮；真实已授权核心应标 existing。
+nodes:
+  - id: C1
+    role: core
+    patent_type: invention
+    title: CN109591045B
+    necessary_features: 减速器齿圈在摩擦力生成器作用下与电机基座抵触，超扭矩时摩擦打滑限矩；关节单元可开设中心轴孔。
+    slim_note: 从核心件拿掉弹簧种类、中空轴孔、双电机同侧布置三处。
+    slim:
+      - item: 弹簧种类
+        to: K1
+        how: 下放从属
+      - item: 中空轴孔
+        to: K2
+        how: 下放从属
+      - item: 双电机同侧
+        to: P2
+        how: 转为外围
+    skeleton:
+      independent: [F1, F2]
+      dependents:
+        - id: K1
+          text: 摩擦力生成器为碟簧、波形弹簧或螺旋弹簧
+          blocks: [R1]
+        - id: K4
+          parent: K1
+          text: 碟簧对合叠置
+        - id: K2
+          text: 关节单元开设中心轴孔以便中空走线
+          note: 自核心独权下放
+        - id: K3
+          text: 齿圈与电机基座摩擦抵触
+        - id: K5
+          text: 预紧力可调
+    blocks: [R3]
+    why: 演示：核心效果来自摩擦打滑限矩。收成独权后，换弹簧、省轴孔都还落在里面。
+    matrix_density: sparse
+    material_ok: true
+    batch: now
+  - id: P1
+    role: satellite
+    n_class: improve
+    patent_type: utility_model
+    title: CN209364654U
+    necessary_features: 与核心同日的实用新型：电机总成加减速器总成，齿圈摩擦打滑限矩，可开轴孔走线。
+    distinct_from_core: 实用新型结构件，授权快；核心是发明权要。
+    why: 演示：同主题实用新型可单独实施、先拿证书。
+    matrix_density: sparse
+    material_ok: true
+    batch: now
+  - id: P2
+    role: satellite
+    n_class: improve
+    patent_type: invention
+    title: CN109941369B
+    necessary_features: 第一、第二电机处于关节同一侧，第二电机输出轴穿过第一电机及减速器总成驱动第二减速器。
+    distinct_from_core: 核心是单关节限矩；本件是双电机同侧布置与布线。
+    why: 演示：布线/集成能脱离限矩结构单独实施。
+    matrix_density: sparse
+    material_ok: true
+    batch: now
+  - id: P3
+    role: satellite
+    n_class: alternative
+    patent_type: invention
+    title: CN109176595B
+    necessary_features: 第二电机总成的固定端与第一电机及减速器总成的固定端固定连接，输出端穿过第一总成驱动第二减速器。
+    distinct_from_core: 不用单关节摩擦打滑，双关节拓扑不同。
+    blocks: [R2]
+    why: 演示：改拓扑即可绕开核心限矩，从属盖不住。
+    matrix_density: sparse
+    material_ok: true
+    batch: now
+  - id: P4
+    role: satellite
+    n_class: alternative
+    patent_type: invention
+    title: CN106904226B
+    necessary_features: 髋关节电机经平行四边形机构驱动大小腿总成，大腿电机直接驱动大腿杆，小腿电机经反平行四边形驱动小腿。
+    distinct_from_core: 不用单关节摩擦打滑单元，是整条腿的模块化动力。
+    blocks: [R6]
+    why: 演示：材料公开充分，但本轮先写关节件。
+    matrix_density: sparse
+    material_ok: false
+    batch: next
+    trigger: 本轮关节件写完后再做腿部模块
+  - id: P5
+    role: satellite
+    n_class: scenario
+    patent_type: design
+    title: CN305397088S
+    necessary_features: 四足机器人的整体外形。
+    distinct_from_core: 只保护外观，不涉及关节结构。
+    why: 演示：外观等定型后再写。
+    matrix_density: unchecked
+    material_ok: true
+    batch: next
+    trigger: 外观定型后、公开展示前
+  - id: P6
+    role: satellite
+    n_class: chain
+    patent_type: utility_model
+    title: CN210437291U
+    necessary_features: 大腿与小腿回转动力单元之间设第一散热风扇，对内部小腿电机散热。
+    distinct_from_core: 散热风道，不是限矩结构本身。
+    why: 演示：散热公开方案已较多，先放下。
+    matrix_density: dense
+    material_ok: true
+    batch: reserve
+    trigger: 出现竞品腿部风道方案时再评估
+  - id: P7
+    role: satellite
+    n_class: scenario
+    patent_type: utility_model
+    title: CN220662257U
+    necessary_features: 机身导热固定座贴合第一动力单元，内置风机，出风口开在第二动力单元侧部。
+    distinct_from_core: 机身散热安装形态，不改关节限矩。
+    why: 演示：与核心关节交底材料不够直接相关。
+    matrix_density: unchecked
+    material_ok: false
+    batch: reserve
+    trigger: 要写机身散热件、有结构图时

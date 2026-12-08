@@ -1,0 +1,16 @@
+scorecard_id: gbt42748_fence
+disclosure_md: CN109591045B
+items:
+  L1: { score: 2, evidence: "演示：C1 必要特征只留摩擦打滑限矩与可开轴孔，弹簧种类已下放" }
+  L2: { score: 2, evidence: "演示：CN109591045B 独权与说明书实施例能对上" }
+  L3: { score: 2, evidence: "演示：最接近为无限矩硬连接 / 外挂线缆，区别落在摩擦打滑" }
+  L4: { score: 2, evidence: "演示：独权一层，弹簧种类与轴孔在 K1、K2 从属" }
+  T1: { score: 1, evidence: "演示：换弹簧、省轴孔仍落入；改双关节拓扑可绕开，靠 P3" }
+  T2: { score: 2, evidence: "演示：公开文本结构可装配" }
+  T3: { score: 2, evidence: "演示：齿圈摩擦抵触与超扭矩打滑构成区别" }
+  E1: { score: null, evidence: "演示案未写产品线年限" }
+  E2: { score: 1, evidence: "演示：同申请人已有双关节、腿部模块等公开案" }
+  E3: { score: null, evidence: "无许可或标准线索" }
+  F1: { score: 2, evidence: "演示：P1 实用新型、P3 双关节均可脱离核心单独实施" }
+  F2: { score: 2, evidence: "演示：P1、P2 为 improve，P3 为 alternative，均不复述核心" }
+  F3: { score: 2, evidence: "演示：外围节点均有已公开文本" }

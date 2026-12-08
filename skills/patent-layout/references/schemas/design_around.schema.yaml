@@ -1,0 +1,15 @@
+# 突围路径（全面覆盖 / 等同列表，不改稿）
+# outputs/{案件}/fence/design_around.yaml
+version: 2
+
+# core_ref: 指向 decompose 里的原理层节点
+# features[]: 核心独权逐条必要特征，id 为 F1、F2…，一条一句
+# rows[]: 绕行路线，id 为 R1、R2…，编号后不再改
+#   feature: 针对的 F 编号（一条路线只针对一条特征）
+#   move: replace | omit | equivalent | degrade（变劣方案）
+#   label: 两到五个字的短标签
+#   path: 竞品可能怎么做
+#   commercial: yes | no | unknown
+#   disposition: dependent | satellite | drop
+# unknown 默认 dependent，不得 satellite；材料不够 drop；核心独权下位不得 satellite
+# satellite 的路线后面必须有外围 blocks 指向它；dependent 的由核心独权或从属去挡

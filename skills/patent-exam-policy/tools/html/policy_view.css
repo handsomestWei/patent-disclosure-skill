@@ -184,15 +184,15 @@ main { min-width: 0; padding: 16px 22px 72px; }
 .tl-rect { fill: var(--s); opacity: .28; transition: opacity .15s; }
 .tl-dot { fill: var(--s); stroke: var(--panel); stroke-width: 2; }
 .tl-ring { fill: var(--panel); stroke: var(--s); stroke-width: 2; }
-.tl-edge { font-size: 12px; fill: var(--s); font-weight: 700; }
-.tl-label { font-size: 12.5px; fill: var(--ink); font-weight: 600; }
+.tl-edge { font-size: 11px; fill: var(--s); font-weight: 700; }
+.tl-label { font-size: 11px; fill: var(--ink); font-weight: 600; }
 .tl-label .rid { font-family: var(--mono); fill: var(--s); }
-.tl-sub { font-size: 11px; fill: var(--ink-3); }
-.tl-note { font-size: 11.5px; fill: var(--ink-2); }
+.tl-sub { font-size: 10px; fill: var(--ink-3); }
+.tl-note { font-size: 10.5px; fill: var(--ink-2); }
 .tl-axis { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 4; }
-.tl-tick { font-size: 10.5px; fill: var(--ink-3); font-family: var(--mono); }
+.tl-tick { font-size: 9.5px; fill: var(--ink-3); font-family: var(--mono); }
 .tl-today { stroke: var(--f-bad); stroke-width: 1.5; stroke-dasharray: 4 3; }
-.tl-today-lbl { font-size: 11px; fill: var(--f-bad); font-weight: 600; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+.tl-today-lbl { font-size: 10px; fill: var(--f-bad); font-weight: 600; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
 
 /* 编号贴在主文左侧，避免独立编号列被多行撑出空白 */
 .idline { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }

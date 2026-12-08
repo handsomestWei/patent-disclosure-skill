@@ -1,0 +1,10 @@
+# 技术功效矩阵
+# outputs/{案件}/fence/matrix.yaml
+version: 2
+
+# means[] / effects[]: id + label
+# cells[]: mean, effect, density: dense | sparse | unchecked
+#   非 unchecked 的格子必填 query（实际检索词）与 hits（这一页的命中条数，整数）
+#   可选 pubs（最多 3 个代表公开号）、note（为什么判成这一档）、node_id（立项后回填）
+#   unchecked 不得写 hits；不得当成空白 / 蓝海
+# 节点所在格为 dense 时不得列为本轮

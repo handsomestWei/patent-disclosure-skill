@@ -1,0 +1,35 @@
+version: 1
+source_disclosure: CN109591045B
+nodes:
+  - id: D1
+    layer: principle
+    summary: 减速器齿圈在摩擦力生成器作用下与电机基座抵触，超扭矩时摩擦打滑限矩
+    source: CN109591045B 独权
+  - id: D2
+    layer: module
+    summary: 关节单元开设中心轴孔，可中空走线
+    source: CN109591045B 说明书 / 从属
+  - id: D3
+    layer: module
+    summary: 双电机布置在回转关节同一侧，动力线缆不必穿过关节
+    source: CN109941369B
+  - id: D4
+    layer: module
+    summary: 第二电机固定端与第一电机固定端固定，而不是装在第一输出端上
+    source: CN109176595B
+  - id: D5
+    layer: module
+    summary: 髋关节电机经平行四边形机构驱动大小腿总成
+    source: CN106904226B
+  - id: D6
+    layer: chain
+    summary: 大腿与小腿回转动力单元之间设风扇与风道，对内部电机散热
+    source: CN210437291U
+  - id: D7
+    layer: scenario
+    summary: 机身导热固定座贴合髋部动力单元，一台风机同时冷却相邻电机
+    source: CN220662257U
+  - id: D8
+    layer: scenario
+    summary: 四足机器人整机外形
+    source: CN305397088S

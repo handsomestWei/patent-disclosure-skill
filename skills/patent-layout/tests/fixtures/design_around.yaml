@@ -1,0 +1,58 @@
+version: 2
+core_ref: D1
+features:
+  - id: F1
+    text: 减速器齿圈在摩擦力生成器作用下与电机基座抵触，超扭矩时摩擦打滑限矩
+  - id: F2
+    text: 关节单元开设中心轴孔，可中空走线
+  - id: F3
+    text: 摩擦力生成器为碟簧、波形弹簧或螺旋弹簧
+rows:
+  - id: R1
+    feature: F3
+    move: replace
+    label: 换弹簧
+    path: 用波形弹簧或螺旋弹簧代替碟簧产生预紧摩擦
+    commercial: yes
+    disposition: dependent
+    note: 独权把弹性件写成上位，具体种类放从属 K1。见 CN109941369B 从属亦列举碟簧 / 波形弹簧 / 螺旋弹簧。
+  - id: R2
+    feature: F1
+    move: replace
+    label: 双关节改拓扑
+    path: 不用单关节摩擦打滑，改成第二电机固定端与第一电机固定端固连的双关节单元
+    commercial: yes
+    disposition: satellite
+    note: 限矩原理不同，核心从属盖不住，对应 CN109176595B。
+  - id: R3
+    feature: F2
+    move: omit
+    label: 去中空孔
+    path: 不设中心轴孔，线缆外挂在关节外侧
+    commercial: yes
+    disposition: dependent
+    note: 中空孔不进独权，下放从属 K2。省掉轴孔仍落在独权限矩特征里。
+  - id: R4
+    feature: F1
+    move: equivalent
+    label: 磁粉离合器
+    path: 摩擦打滑改为磁粉离合器限矩，仍保护减速器
+    commercial: unknown
+    disposition: drop
+    note: 公开文本未给出磁粉离合器实施方式，商业上是否会走也不清楚，不编。
+  - id: R5
+    feature: F1
+    move: degrade
+    label: 无限矩
+    path: 取消摩擦打滑，减速器硬连接（成本低、冲击易损坏）
+    commercial: yes
+    disposition: drop
+    note: 无限矩硬连接是常规做法，公开方案较多，这条堵不住，接受。
+  - id: R6
+    feature: F1
+    move: replace
+    label: 平行四边形腿
+    path: 整条腿改用髋关节电机经平行四边形机构驱动大小腿
+    commercial: yes
+    disposition: satellite
+    note: 对应 CN106904226B。本轮先写关节件，腿部模块下轮。
