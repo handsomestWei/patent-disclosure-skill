@@ -371,20 +371,3 @@ dl.ana-full dd { margin: 0; }
   .tbl-wrap { overflow-x: auto; }
   .ct thead th { position: static; }
 }
-
-#print-root { display: none; }
-@media print {
-  @page { size: A4 landscape; margin: 12mm; }
-  body { background: #FFF; color: #000; font-size: 10pt; }
-  #app { display: none !important; }
-  #print-root { display: block; }
-  .print-head { margin-bottom: 10px; }
-  .print-head h1 { font-size: 15pt; margin: 0 0 2px; }
-  .print-head p { margin: 0; font-size: 9pt; color: #444; }
-  table.ct thead th { position: static; background: #F2F4F7; }
-  table.ct { font-size: 9.5pt; }
-  .tbl-wrap { border: 0; }
-  tr { break-inside: avoid; }
-  tr.grp { break-after: avoid; }
-  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-}

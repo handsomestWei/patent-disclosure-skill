@@ -13,6 +13,7 @@
 | `distill_ref.py` | `DISTILL_REF:` / `DISTILL_REF_STYLE:` / `DISTILL_REF_CASE:` / `DISTILL_REF_APPLY:` / `DISTILL_REF_BLOCK:` / `DISTILL_REF_SKIP:` / `DISTILL_REF_SUMMARY:` | 0 筛选完成（找不到或不适用只记 skip，不挡写作）；用法错误为 2 |
 | `check_design_views.py` | `VIEW_CHECK:` | 0 已写清单（不合格不挡交付） |
 | `emit_application_docx.py` | `DOCX:` / `APPLICATION_DOCX:` / `LATEX_DELIM:` | 0 全部写出；某文件行内公式写成普通括号则该文件 `DOCX: ok=0 reason=latex_delim`，总退出码 1 |
+| `emit_divisional_html.py` | `DIVISIONAL_HTML:` / `DIVISIONAL_HTML_ERROR:` | 0 已出单文件页；2 无核对稿、解析失败或 JS 语法检查不过 |
 
 ```bash
 python skills/patent-application/tools/material_gate.py --case-dir outputs/{案件}
@@ -30,7 +31,10 @@ python skills/patent-application/tools/check_design_views.py \
   --case-dir outputs/{案件} \
   --out outputs/patent-application/{案}/视图检查清单.md
 python skills/patent-application/tools/emit_application_docx.py --dir outputs/patent-application/{案}
+python skills/patent-application/tools/emit_divisional_html.py --dir outputs/patent-application/{案}
 ```
+
+`emit_divisional_html.py` 读同目录 `分案核对稿.md`，用本文件 `view_dict()` 把界面文案写进单文件 HTML。页面打开后不联网；生成时默认请求一次 GitHub 把 star / fork 数写进文件，离线加 `--offline`。Agent 不读 HTML。
 
 宣传语词库：`references/promo_terms.yaml`（`lexicon.py` 加载；权要与摘要共用）。增删词条不必改脚本。  
 `check_design_views.py` 与 `references/design_view_cnipa.md` 是交底包副本，禁止只改一边。测试 `tests/test_design_view_sync.py` 会比对。

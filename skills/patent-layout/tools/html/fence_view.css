@@ -333,24 +333,3 @@ table.mx { width: 100%; border-collapse: separate; border-spacing: 6px; table-la
   .head-actions .btn span, .notice .hint { display: none; }
   .tabs .tab kbd { display: none; }
 }
-
-#print-root { display: none; }
-@media print {
-  @page { size: A4 portrait; margin: 12mm; }
-  body { background: #FFF; color: #000; font-size: 10pt; }
-  #app { display: none !important; }
-  #print-root { display: block; }
-  .p-head h1 { font-size: 15pt; margin: 0 0 2px; }
-  .p-head p { margin: 0; font-size: 9pt; color: #444; }
-  .p-sec { margin-top: 12px; break-inside: avoid; }
-  .p-sec h2 { font-size: 11.5pt; margin: 0 0 6px; }
-  .p-ring svg { width: 150mm; height: auto; display: block; margin: 0 auto; }
-  .p-table { width: 100%; border-collapse: collapse; font-size: 9pt; }
-  .p-table th, .p-table td { border: 1px solid #BFC7D1; padding: 4px 6px; text-align: left; vertical-align: top; }
-  .p-table th { background: #F2F4F7; }
-  tr { break-inside: avoid; }
-  .r-path.draw { animation: none; stroke-dashoffset: 0; stroke-dasharray: none; }
-  .r-path.planned, .r-path.open { stroke-dasharray: 7 5; }
-  .r-path.pending { stroke-dasharray: 2 5; }
-  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-}

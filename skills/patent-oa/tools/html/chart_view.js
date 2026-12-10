@@ -1127,21 +1127,10 @@ window.addEventListener('scroll', () => {
 }, { passive: true });
 
 $('#btn-theme').addEventListener('click', cycleTheme);
-$('#btn-print').addEventListener('click', () => window.print());
 $('#btn-rail').addEventListener('click', () => {
   if (window.innerWidth <= 1180) document.body.classList.toggle('rail-on');
   else { document.body.classList.toggle('rail-off'); store.set('railOff', document.body.classList.contains('rail-off')); }
 });
-
-window.addEventListener('beforeprint', () => {
-  const q = S.q;
-  S.q = '';
-  const m = D.meta;
-  const head = `<div class="print-head"><h1>权利要求对照表 · ${esc(m.scene_zh)} · ${esc(m.left.pub)} ${esc(m.left.title)}</h1><p>${docs.map(d => `${d.id} ${esc(d.pub)} ${esc(d.title)}`).join('　')}</p><p>${esc(m.disclaimer)}　会话 ${esc(m.session)} · 生成于 ${esc(m.generated)}</p></div>`;
-  $('#print-root').innerHTML = head + chartHtml({ vd: docs, pass: () => true, ana: true, print: true });
-  S.q = q;
-});
-window.addEventListener('afterprint', () => { $('#print-root').innerHTML = ''; });
 
 /* ---------- 启动 ---------- */
 

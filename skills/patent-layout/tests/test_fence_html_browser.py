@@ -109,15 +109,10 @@ class FencePageBrowserTests(unittest.TestCase):
             self.page.click('[data-act="reset"]')
             self.assertEqual(self.page.inner_text(".cov .big"), before)
 
-            # 深色与打印
+            # 深色
             self.page.click("#btn-theme")
             self.page.click("#btn-theme")
             self.assertEqual(self.page.eval_on_selector("html", "e => e.dataset.theme"), "dark")
-            self.page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
-            print_root = self.page.inner_text("#print-root")
-            self.assertGreater(len(print_root), 500)
-            self.assertIn("交底稿", print_root)
-            self.assertNotIn("确认口令", print_root)
             self.assertEqual(self.errors, [])
 
             # 族树：根卡片（核心件）与核心分支同排、落在首屏内；收起圆钮用真实鼠标点得动

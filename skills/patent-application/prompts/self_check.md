@@ -18,6 +18,7 @@
 - [ ] **行内公式分隔符**：`emit_application_docx.py` 若打印 **`DOCX: ok=0 reason=latex_delim`**（stderr 另有 **`LATEX_DELIM: hits=`** 与 `LATEX_DELIM_FILE:`），说明该文件把行内公式写成了普通括号（如 `(M_{\mathrm{total}})`）。**该文件 Word 未写出**。须改成 `\(…\)` 后重跑脚本，不得交付坏公式 Word；确无法改则记问题清单
 - [ ] 交底里的多行对照/参数表已作为说明书「表N」保留，未收成段落
 - [ ] **外观**：已按 `design_view_cnipa.md` 核查；原样复制入文图，未跑 `compose_application_figure.py`、未改原图像素；已选定全线稿或全实拍；不合格（落面、省略用语、混交、投影、图幅/DPI）只写入问题清单，未默补假面
+- [ ] 发明分案若写了 `分案核对稿.md`：已跑 `emit_divisional_html.py` 且见到 `DIVISIONAL_HTML`；未打开或改 HTML
 - [ ] 问题清单已写（含对照/权要/附图机器结果，外观含 4.2 核查）；同一条交付回复末块为 **`## 交付后请确认`** 且已给出清单路径并摘要条目；未宣称通过附图审查
 
 不评价专利性。

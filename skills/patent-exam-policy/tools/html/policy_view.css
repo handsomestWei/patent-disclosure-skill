@@ -357,24 +357,3 @@ table.mx { width: 100%; border-collapse: separate; border-spacing: 6px; table-la
   table.ct { min-width: 760px; }
   .ct thead th { position: static; }
 }
-
-#print-root { display: none; }
-@media print {
-  @page { size: A4 portrait; margin: 12mm; }
-  body { background: #FFF; color: #000; font-size: 10pt; }
-  #app { display: none !important; }
-  #print-root { display: block; }
-  .p-head h1 { font-size: 16pt; margin: 0 0 2px; }
-  .p-head p { margin: 0; font-size: 9pt; color: #444; }
-  .p-sec { margin-top: 12px; break-inside: avoid; }
-  .p-sec.long { break-inside: auto; }
-  .p-sec h2 { font-size: 11.5pt; margin: 0 0 6px; }
-  .p-table { width: 100%; border-collapse: collapse; font-size: 8.5pt; table-layout: fixed; }
-  .p-table th, .p-table td { border: 1px solid #BFC7D1; padding: 3px 5px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-  .p-table th { background: #F2F4F7; }
-  .p-li { margin: 0 0 3px; font-size: 9.5pt; }
-  .p-tl svg { width: 180mm; height: auto; display: block; margin: 0 auto; }
-  .p-demo { color: #7C3AED; font-weight: 600; }
-  tr { break-inside: avoid; }
-  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-}

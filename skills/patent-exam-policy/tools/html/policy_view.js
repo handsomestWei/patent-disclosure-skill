@@ -747,30 +747,6 @@ function toggleWhatif() {
   toast(S.whatif ? '推演模式：改日期，看那天哪些规则已生效' : '已退出推演');
 }
 
-/* ---------- 打印 ---------- */
-
-function pTable(head, rows) {
-  return `<table class="p-table"><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-}
-const pDemo = d => (d.demo ? ' <span class="p-demo">[示意]</span>' : '');
-
-function buildPrint() {
-  const d = x => esc(x || '—');
-  const P = [`<div class="p-head"><h1>政策简报 ${esc(M.id)}</h1><p>生成于 ${esc(M.generated_at)} · 时间窗 ${esc(M.time_window)} · 范围 ${esc(M.scope)} · ${esc(M.status)} · 上次简报：${esc(M.previous_id)}</p><p>${esc(M.disclaimer)}${M.demo ? ' 本页为演示，标 [示意] 的条目为虚构数据。' : ''}</p></div>`];
-  P.push(`<div class="p-sec"><h2>需要关注</h2>${D.attention.map(a => `<p class="p-li">· ${esc(a.text)}（依据 ${esc(a.sources.join('、'))}）</p>`).join('') || '<p class="p-li">无</p>'}</div>`);
-  P.push(`<div class="p-sec"><h2>施行日历</h2>${pTable(['编号', '文件', '署名', '挂网', '施行', '时效性', '当前硬性要求', '替代 / 适用范围', '信源'], D.calendar.map(c => [esc(c.id), esc(c.instrument) + pDemo(c), d(c.signed_on), d(c.published_on), d(c.effective_on), esc(calStatus(c)), c.effective_on && c.effective_on <= TODAY && c.status !== '已废止' ? '可' : '否（尚未施行）', esc([arr(c.supersedes).length ? '替代 ' + c.supersedes.join('、') : '', c.applies_to || ''].filter(Boolean).join('；')), esc(c.source_url)]))}</div>`);
-  P.push(`<div class="p-sec long"><h2>观点 ↔ 信源</h2>${pTable(['编号', '轨道', '层', '观点摘要', '发布 / 施行', '增量', '信源标题', '信源 URL'], D.sources.map(s => [esc(s.id), esc(s.track), esc(s.layer), esc(s.claim) + pDemo(s), esc([s.published_on, s.effective_on ? '施行 ' + s.effective_on : ''].filter(Boolean).join(' / ')), esc(s.delta), esc(s.source_title), esc(s.source_url)]))}</div>`);
-  P.push(`<div class="p-sec long"><h2>对交底写法的影响</h2>${pTable(['编号', '依赖', '主题', '对交底写法', '对本稿', '相关文件'], D.impacts.map(x => [esc(x.id), esc(arr(x.depends_on).join('、')), esc(x.topic), esc(x.writing_advice), esc(x.draft_fit || '无本稿'), esc(arr(x.map_files).join('、'))]))}</div>`);
-  P.push(`<div class="p-sec long"><h2>对申请文件写法的影响（不改申请包）</h2>${pTable(['编号', '依赖', '主题', '对申请文件写法', '相关文件'], D.application_impacts.map(x => [esc(x.id), esc(arr(x.depends_on).join('、')), esc(x.topic), esc(x.writing_advice), esc(arr(x.map_files).join('、'))]))}</div>`);
-  if (D.checks.length) P.push(`<div class="p-sec"><h2>本稿体检</h2>${pTable(['编号', '结果', '类型', '检查项', '发现', '位置', '依据'], D.checks.map(k => [esc(k.id), RES_ZH[k.result] || esc(k.result), k.kind, esc(k.topic), esc(k.finding), esc(k.where), esc(arr(k.sources).join('、'))]))}</div>`);
-  P.push(`<div class="p-sec long"><h2>另议</h2>${pTable(['编号', '影响面', '项', '理由 / 要点', '关联'], D.rejects.map(x => [esc(x.id), esc(x.affects), esc(x.item), esc(x.reason), esc(arr(x.depends_on).join('、'))]))}</div>`);
-  P.push(`<div class="p-sec long"><h2>技能进化旁路（附录，默认不执行）</h2>${pTable(['编号', '影响面', '依赖', '门禁', '建议动作', '可能改动的文件', '建议'], D.candidates.map(e => [esc(e.id) + pDemo(e), esc(e.affects), esc(arr(e.depends_on).join('、')), esc(gate(e).zh), esc(e.action), esc(arr(e.touch_files).join('、')), esc(e.recommendation)]))}</div>`);
-  P.push(`<div class="p-sec long"><h2>口径台账</h2>${pTable(['编号', '口径', '时效性', '出处', '最近核验', '内嵌于'], D.ledger.map(r => [esc(r.id), esc(r.statement), esc(r.status), esc([r.instrument, r.section, r.effective_on ? '施行 ' + r.effective_on : ''].filter(Boolean).join(' · ')), r.verified_on || '从未核验', esc(arr(r.embedded_in).join('、') || '技能内无对应口径')]))}</div>`);
-  const bad = (D.seed_health.items || []).filter(x => x.status !== 'ok');
-  P.push(`<div class="p-sec"><h2>种子健康</h2>${pTable(['种子', '状态', '说明', '建议'], bad.length ? bad.map(x => [esc(x.title), esc(x.status), esc(x.note), esc(x.fix || '')]) : [['全部正常', '', '', '']])}</div>`);
-  $('#print-root').innerHTML = P.join('');
-}
-
 /* ---------- 杂项 ---------- */
 
 function toast(msg) {
@@ -912,8 +888,6 @@ function bind() {
     if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('.tl-row')) { ev.preventDefault(); ev.target.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
   });
   $('#btn-theme').addEventListener('click', cycleTheme);
-  $('#btn-print').addEventListener('click', () => { buildPrint(); window.print(); });
-  window.addEventListener('beforeprint', buildPrint);
 }
 
 /* ---------- 启动 ---------- */

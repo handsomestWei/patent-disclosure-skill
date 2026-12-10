@@ -325,31 +325,6 @@ function renderView() {
   else root.innerHTML = overviewHtml();
 }
 
-function buildPrint() {
-  const m = D.meta;
-  const bits = ['<div class="p-head"><h1>专利蒸馏 · ' + esc(m.batch_id) + '</h1><p>生成于 ' + esc(m.generated) + ' · ' + esc(m.disclaimer) + '</p></div>'];
-  if (D.style) {
-    bits.push('<div class="p-sec"><h2>文风</h2>');
-    STYLE_ORDER.forEach(([k, fb]) => {
-      const sec = (D.style.sections || {})[k] || {};
-      bits.push('<h3>' + esc(sec.title || fb) + '</h3>' + blocksHtml(sec.blocks));
-    });
-    bits.push('</div>');
-  }
-  D.cases.forEach(c => {
-    bits.push('<div class="p-sec"><h2>思路 · ' + esc(c.case_id) + '</h2>');
-    const t = c.matrix;
-    if (t && t.headers) {
-      bits.push('<table class="p-table"><thead><tr>' + t.headers.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>'
-        + (t.rows || []).map(row => '<tr>' + row.map(cell => '<td>' + esc(cell) + '</td>').join('') + '</tr>').join('')
-        + '</tbody></table>');
-    }
-    bits.push(blocksHtml(((c.note || {}).observe || {}).blocks));
-    bits.push('</div>');
-  });
-  $('#print-root').innerHTML = bits.join('');
-}
-
 function toast(msg) {
   const t = $('#toast');
   t.textContent = msg;
@@ -385,7 +360,6 @@ function renderAll() {
   renderTabs();
   renderFilters();
   renderView();
-  buildPrint();
 }
 
 function bind() {
@@ -406,7 +380,6 @@ function bind() {
   });
   $('#q').addEventListener('input', ev => { S.q = ev.target.value; renderView(); });
   $('#btn-theme').addEventListener('click', cycleTheme);
-  $('#btn-print').addEventListener('click', () => { buildPrint(); window.print(); });
   document.addEventListener('keydown', ev => {
     if (ev.key === '/' && ev.target.tagName !== 'INPUT' && ev.target.tagName !== 'TEXTAREA') {
       ev.preventDefault();

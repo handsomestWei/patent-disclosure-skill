@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="generator" content="中国专利.skill · patent-application">
+<title>__DOC_TITLE__</title>
+<script>
+(function () {
+  var pref = 'auto';
+  try { pref = JSON.parse(localStorage.getItem('dv:theme') || '"auto"'); } catch (e) { pref = 'auto'; }
+  var dark = pref === 'dark' || (pref === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+})();
+</script>
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<noscript><!--__NOSCRIPT__--></noscript>
+<div id="app" hidden>
+  <header class="app-head">
+    <div class="brand"><b id="h-brand"></b><span id="h-brand-sub"></span></div>
+    <div class="title">
+      <h1 id="h-title"></h1>
+      <div class="meta" id="h-meta"></div>
+    </div>
+    <div class="head-actions">
+      <label class="search">
+        <svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="q" type="search" autocomplete="off">
+        <kbd>/</kbd>
+      </label>
+      <button class="btn icon" id="btn-theme" type="button"></button>
+      <span class="gh-row" id="gh" hidden></span>
+    </div>
+  </header>
+  <div class="notice" id="notice"></div>
+  <main>
+    <section class="summary" id="summary"></section>
+    <div class="toolbar">
+      <nav class="tabs" id="tabs" role="tablist"></nav>
+      <div class="filters" id="filters"></div>
+    </div>
+    <section id="view"></section>
+  </main>
+  <div class="toast" id="toast"></div>
+</div>
+<script id="divisional-data" type="application/json">/*__DIVISIONAL_DATA__*/</script>
+<script>
+/*__JS__*/
+</script>
+</body>
+</html>

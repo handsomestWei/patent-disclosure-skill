@@ -359,7 +359,7 @@ def noscript_html(data: dict[str, Any]) -> str:
         '<div class="nojs">',
         f"<h1>专利蒸馏 · {esc(meta['batch_id'])}</h1>",
         f"<p>{esc(meta['disclaimer'])}</p>",
-        "<p>浏览器未启用脚本，下面只列文风要点与点—权要对照。启用脚本后可切换页签、筛选去向、打印。</p>",
+        "<p>浏览器未启用脚本，下面只列文风要点与点—权要对照。启用脚本后可切换页签、筛选去向。</p>",
     ]
     style = data.get("style")
     if style:

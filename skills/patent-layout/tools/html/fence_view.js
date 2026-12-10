@@ -894,22 +894,6 @@ function toggleOff(id) {
   toast(S.off.has(id) ? `已去掉 ${id}${leakN ? `，${leakN} 条路线变差` : '，没有路线受影响'}` : `已恢复 ${id}`);
 }
 
-/* ---------- 打印 ---------- */
-
-function buildPrint() {
-  const m = D.meta;
-  const c = coverage();
-  const nodeRows = nodes.slice().sort((a, b) => (a.role === 'core' ? -1 : 0) - (b.role === 'core' ? -1 : 0) || byBatch(a, b)).map(n => `<tr><td>${esc(n.id)}</td><td>${CLS_ZH[n.cls]}</td><td>${TYPE_ZH[n.type] || n.type}</td><td>${n.existing ? (EX.yes || '') : BATCH_ZH[n.batch]}</td><td>${esc(n.title)}</td><td>${esc(n.necessary)}</td><td>${routesBlockedBy(n.id).map(r => r.id).join('、') || '—'}</td><td class="mono">${esc(n.disclosure_md || '—')}</td></tr>`).join('');
-  const routeRowsP = routes.map(r => `<tr><td>${r.id}</td><td>${esc(r.feature)} ${esc(r.move_zh)}</td><td>${esc(r.path)}</td><td>${ST[r.status].zh}</td><td>${r.blockers.map(b => b.id).join('、') || '—'}</td></tr>`).join('');
-  const sc = D.score;
-  $('#print-root').innerHTML = `<div class="p-head"><h1>专利布局 · 保护型 1+N · ${esc(m.case_title)}</h1><p>生成于 ${esc(m.generated)} · ${esc(m.disclaimer)}</p></div>
-    <div class="p-sec"><h2>结论</h2><p>${sc ? esc(sc.conclusion) : '尚未评分。'} 绕行路线 ${routes.length} 条：已挡 ${c.blocked}，下轮挡 ${c.planned}，未挡 ${c.open}，待核 ${c.pending}。</p><p>${esc(m.filing_note)}</p></div>
-    <div class="p-sec p-ring">${ringSvg({ print: true })}</div>
-    <div class="p-sec"><h2>节点</h2><table class="p-table"><thead><tr><th>编号</th><th>类别</th><th>类型</th><th>批次</th><th>标题</th><th>必要特征</th><th>挡住路线</th><th>交底稿</th></tr></thead><tbody>${nodeRows}</tbody></table></div>
-    <div class="p-sec"><h2>绕行路线</h2><table class="p-table"><thead><tr><th>路线</th><th>针对</th><th>竞品可能怎么做</th><th>状态</th><th>由谁挡</th></tr></thead><tbody>${routeRowsP}</tbody></table></div>
-    ${sc ? `<div class="p-sec"><h2>分件门槛</h2><table class="p-table"><tbody>${sc.gates.map(g => `<tr><td>${esc(g.label)}</td><td>${esc(g.value)}</td><td>${g.ok ? '满足' : '不满足'}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
-}
-
 /* ---------- 杂项 ---------- */
 
 function toast(msg) {
@@ -1079,8 +1063,6 @@ function bind() {
     }
   });
   $('#btn-theme').addEventListener('click', cycleTheme);
-  $('#btn-print').addEventListener('click', () => { buildPrint(); window.print(); });
-  window.addEventListener('beforeprint', buildPrint);
 }
 
 renderHead();

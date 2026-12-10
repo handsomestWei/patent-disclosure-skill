@@ -1,4 +1,4 @@
-/* 视图调度、悬停提示与高亮、事件、快捷键、明暗、打印、启动 */
+/* 视图调度、悬停提示与高亮、事件、快捷键、明暗、启动 */
 function renderView() {
   hideTip();
   S.hover = null;
@@ -261,14 +261,6 @@ function pickSearch(pub) {
   openPatent(pub, { focus: true });
 }
 
-function buildPrint() {
-  const ps = viewPatents();
-  const d = currentDomain();
-  const rows = ps.map((p) => `<tr><td class="mono">${esc(p.pub)}</td><td>${esc(patentTitle(p))}</td><td>${esc(p.domain || "未分类")}</td><td>${esc((p.ipc_codes || []).join(" ") || p.ipc || "—")}</td><td>${esc((p.assignees || []).join("、") || "—")}</td><td>${esc(p.filing_date || p.publication_date || "—")}</td><td>${esc((p.tech_means || []).join("、") || "—")}</td><td>${esc((p.tech_effects || []).join("、") || "—")}</td></tr>`).join("");
-  $("#print-root").innerHTML = `<div class="print-head"><h1>专利地图 · 已入库解读${d ? " · " + esc(d.name) : ""}</h1><p>${ps.length} 篇 · 库内分布，不是行业全景 · ${new Date().toLocaleString("zh-CN")}</p></div>
-    <table class="p-table"><thead><tr><th>公开号</th><th>名称</th><th>领域</th><th>IPC</th><th>申请人</th><th>日期</th><th>技术手段</th><th>技术功效</th></tr></thead><tbody>${rows}</tbody></table>`;
-}
-
 /* ---------- 事件 ---------- */
 
 function bindEvents() {
@@ -365,13 +357,10 @@ function bindEvents() {
   });
 
   $("#btn-theme").addEventListener("click", cycleTheme);
-  $("#btn-print").addEventListener("click", () => { buildPrint(); window.print(); });
   $("#btn-rail").addEventListener("click", () => {
     if (window.innerWidth <= 1180) document.body.classList.toggle("rail-on");
     else { document.body.classList.toggle("rail-off"); S.railOff = document.body.classList.contains("rail-off"); store.set("railOff", S.railOff); }
   });
-  window.addEventListener("beforeprint", buildPrint);
-  window.addEventListener("afterprint", () => { $("#print-root").innerHTML = ""; });
   if (window.matchMedia) {
     const mq = matchMedia("(prefers-color-scheme: dark)");
     if (mq.addEventListener) mq.addEventListener("change", () => { if (store.get("theme", "auto") === "auto") applyTheme(); });
