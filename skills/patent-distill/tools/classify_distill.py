@@ -13,7 +13,16 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
-from classify_inputs import classify_file, plan_batch, read_full_text
+from classify_inputs import (
+    apply_answers,
+    classify_file,
+    kinds_of,
+    parse_role_args,
+    plan_batch,
+    read_full_text,
+    shown_path,
+    triage_manual_asks,
+)
 from distill_paths import default_output_root, normalize_profile_id
 from init_distill import empty_playbook, init_profile
 from stdio_utf8 import ensure_utf8_stdio
@@ -29,6 +38,24 @@ def _dump(path: Path, data: dict) -> None:
     path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
 
 
+def _expand_profile_id_prefix(tokens: list[str]) -> list[str]:
+    """``--p``、``--p=值`` 原是 ``--profile-id`` 的唯一缩写；新增 ``--patent-type`` 后 argparse 会判成歧义，先还原。
+
+    参数结束符 ``--`` 之后都是文件名，不再改写。
+    """
+    out: list[str] = []
+    for token in tokens:
+        if token == "--":
+            return out + tokens[len(out):]
+        if token == "--p":
+            out.append("--profile-id")
+        elif token.startswith("--p="):
+            out.append("--profile-id" + token[3:])
+        else:
+            out.append(token)
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     ensure_utf8_stdio()
     parser = argparse.ArgumentParser(description="按文件自动判断并新建蒸馏档案")
@@ -37,14 +64,49 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ownership", default="", choices=["", "own", "third_party"])
     parser.add_argument("--out-root", default="")
     parser.add_argument("--force", action="store_true")
-    args = parser.parse_args(argv)
+    parser.add_argument(
+        "--role",
+        action="append",
+        default=[],
+        metavar="路径=角色",
+        help="人工指定文书角色，用来回答 DISTILL_ASK 的 role；可重复，同一条输入只能给一个角色。"
+        " 按最后一个等号切分，路径含空格时整体加引号，以 - 开头时写成 --role=-名=角色。"
+        " 角色：disclosure / application / publication / publication_a / publication_b",
+    )
+    parser.add_argument(
+        "--patent-type",
+        default="",
+        choices=["invention", "utility_model", "design"],
+        help="人工指定本批专利类型，用来回答 DISTILL_ASK 的 patent_type",
+    )
+    tokens = list(sys.argv[1:] if argv is None else argv)
+    args = parser.parse_args(_expand_profile_id_prefix(tokens))
+    roles, role_error = parse_role_args(args.role)
+    if role_error:
+        print(f"DISTILL_ERROR: {role_error}", file=sys.stderr)
+        return 2
     files = []
+    spellings = []  # 命令行里各文件的原样写法，--role 按它对号
     for raw in args.paths:
         path = Path(raw)
-        if not path.is_file():
-            print(f"DISTILL_ERROR: 文件不存在: {raw}", file=sys.stderr)
+        try:
+            if not path.is_file():
+                print(f"DISTILL_ERROR: 文件不存在: {raw}", file=sys.stderr)
+                return 2
+            files.append(classify_file(path))
+            spellings.append(raw)
+        except Exception as exc:  # 输入阶段的任何异常：读不了、解不开、文件名过长
+            if not (roles or args.patent_type):
+                raise  # 不带回答时保持原样
+            print(f"DISTILL_ERROR: 读不到文件 {shown_path(raw)}：{shown_path(str(exc))}", file=sys.stderr)
             return 2
-        files.append(classify_file(path))
+    # 种类码取分类那一次的结果，要在人工回答改写 type_reason 之前
+    kinds = kinds_of(files)
+    answer_errors = apply_answers(files, roles=roles, patent_type=args.patent_type, spellings=spellings)
+    for err in answer_errors:
+        print(f"DISTILL_ERROR: {err}", file=sys.stderr)
+    if answer_errors:
+        return 2
     batch_id = args.profile_id.strip() or _suggest_id([Path(item) for item in args.paths])
     try:
         batch_id = normalize_profile_id(batch_id)
@@ -53,11 +115,25 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     planned = plan_batch(files, batch_id=batch_id, ownership=args.ownership)
     for item in files:
+        type_note = str(item.get("type_reason") or "")
+        suffix = f"；专利类型：{type_note}" if type_note.startswith("人工指定") else ""
+        # 人工路径的提示一行一条记录：文件名里的控制字符换成转义序列；不带回答时保持原样
+        shown = shown_path(item["path"]) if (roles or args.patent_type) else item["path"]
         print(
-            f"DISTILL_ROLE: {item['path']} {item['role'] or '-'} "
-            f"{item['patent_type'] or '-'} {item['reason']}"
+            f"DISTILL_ROLE: {shown} {item['role'] or '-'} "
+            f"{item['patent_type'] or '-'} {item['reason']}{suffix}"
         )
     if planned["asks"]:
+        if roles or args.patent_type:
+            pending, block_errors = triage_manual_asks(files, planned, kinds, spellings)
+            if block_errors or not pending:
+                # 参数答不了的提示：拆批、缺申请文件或公开文本等
+                for err in block_errors or planned["asks"]:
+                    print(f"DISTILL_ERROR: {err}", file=sys.stderr)
+                return 2
+            for ask in pending:
+                print(f"DISTILL_ASK: {ask}", file=sys.stderr)
+            return 3
         for ask in planned["asks"]:
             print(f"DISTILL_ASK: {ask}", file=sys.stderr)
         return 3
