@@ -429,3 +429,255 @@ def plan_batch(
     if style is None and not case_profiles:
         asks.append("文风收录申请文件；思路按案件收录申请文件或公开文本")
     return {"asks": asks, "patent_type": patent_type, "style": style, "cases": case_profiles}
+
+
+ROLES = ("disclosure", "application", "publication", "publication_a", "publication_b")
+
+
+def parse_role_args(values: list[str]) -> tuple[list[tuple[str, str]], str]:
+    """``--role 路径=角色`` → ``[(路径, 角色), ...]``，保持命令行先后顺序；写法不对时第二项是报错文案。
+
+    路径原样保留（可以含等号、空格），只按最后一个等号切出角色。
+    """
+    roles: list[tuple[str, str]] = []
+    for raw in values:
+        path, sep, role = str(raw or "").rpartition("=")
+        role = role.strip().lower()
+        if not sep or not path or not role:
+            return [], f"--role 写法为 路径=角色，收到：{shown_path(str(raw or ''))}"
+        if role not in ROLES:
+            return [], f"未知角色 {shown_path(role)}（可选 {' / '.join(ROLES)}）"
+        roles.append((path, role))
+    return roles, ""
+
+
+def _is_real_file(path: str) -> bool:
+    """操作系统按原样写法认得出的普通文件。
+
+    不经过 ``Path``：``Path("draft.md/")`` 会把尾斜杠吃掉，把系统打不开的写法当成合法路径。
+    """
+    import os
+
+    return os.path.isfile(path)
+
+
+def _same_file(left: str, right: str) -> bool:
+    """两种写法是否指向同一个已存在的文件，由操作系统判定（同 inode）。
+
+    不做词法折叠：借不存在的目录、普通文件或悬空链接写出的 ``..`` 路径不算批内文件。
+    """
+    import os
+
+    try:
+        return os.path.samefile(left, right)
+    except (OSError, ValueError):
+        # 不存在的路径、非目录穿越、循环符号链接等都不算同一个文件
+        return False
+
+
+def _given_spellings(files: list[dict[str, str]], spellings: list[str] | None) -> list[str]:
+    """每个条目在命令行里的原始写法；没给时用档案里的路径。"""
+    if spellings is not None:
+        return list(spellings)
+    return [item["path"] for item in files]
+
+
+def _role_hits(raw_path: str, files: list[dict[str, str]], given: list[str]) -> list[int]:
+    """``--role`` 的路径对得上的条目序号：原始写法一模一样的优先，对不上再看是不是同一个文件。
+
+    ``Path("x.md")``、``Path("./x.md")``、``Path("x.md/.")`` 是同一个路径，但命令行里是三种写法；
+    条目的 ``path`` 只存了规范化之后的那一种。所以精确对号只认命令行里的原始写法。
+    """
+    exact = [index for index, spelling in enumerate(given) if spelling == raw_path]
+    if exact:
+        return exact
+    return [index for index, item in enumerate(files) if _same_file(raw_path, item["path"])]
+
+
+def _breaks_line(ch: str) -> bool:
+    """原样放进提示会出问题的字符：ASCII 与 C1 控制字符、Unicode 的行分隔符和段分隔符、
+    没法按 UTF-8 输出的代理码点（文件名里不是 UTF-8 的字节会以这种码点出现）。"""
+    code = ord(ch)
+    return code < 32 or 127 <= code < 160 or code in (0x2028, 0x2029) or 0xD800 <= code <= 0xDFFF
+
+
+def _one_line(text: str) -> bool:
+    """能不能原样放进一行提示：不含会分行或没法原样输出的字符。"""
+    return not any(_breaks_line(ch) for ch in text)
+
+
+def shown_path(text: str) -> str:
+    """提示里展示路径用的写法：看不见的字符换成转义序列，保证提示始终是一行、也不夹带终端控制字符。
+
+    各种空格（含不换行空格、全角空格）是文件名的正常部分，原样保留。
+    """
+    import unicodedata
+
+    return "".join(ch if ch.isprintable() or unicodedata.category(ch) == "Zs" else repr(ch)[1:-1] for ch in text)
+
+
+def _unaskable_reason(files: list[dict[str, str]], given: list[str], index: int) -> str:
+    """第 ``index`` 个无角色条目发不出角色追问的原因；能问返回空串。
+
+    追问只按命令行原样写法问，照着抄下来的回答要能落到这一个条目，所以原样写法必须
+    能原样放进一行提示、操作系统按原样认得出、并且批内只有这一个条目这么写。
+    """
+    spelling = given[index]
+    if not _one_line(spelling):
+        return (
+            f"文件名里有换行、制表符等控制字符，或有没法按 UTF-8 显示的字节，提示里没法原样问："
+            f"{shown_path(spelling)}，请改名后重跑"
+        )
+    if not _is_real_file(spelling):
+        return f"路径写法无效，--role 没法照原样作答：{shown_path(spelling)}，请改成 {shown_path(files[index]['path'])} 再跑"
+    if _role_hits(spelling, files, given) != [index]:
+        return f"同一文件传了两次：{shown_path(files[index]['path'])}，--role 不知该落到哪一个，请只保留一个"
+    return ""
+
+
+def _read_text(path: str) -> str:
+    """与分类时相同的正文预览；读不到或解不开都返回空串。"""
+    try:
+        return read_preview(Path(path))
+    except Exception:  # 权限、路径过长、DOCX 压缩流损坏等
+        return ""
+
+
+# 分类认出种类码时，_patent_type_of 会把字母写进 type_reason
+_KIND_REASON = re.compile(r"公开号种类码(?:是)?\s*([A-Z])")
+
+
+def _kind_of(item: dict[str, str]) -> tuple[str, str]:
+    """``(公开号种类码, 对应的专利类型)``：取分类那一次的结果，不重读文件。
+
+    重读会在读取失败时丢掉已经认出的码，让人工指定的类型绕过保护，所以只读分类结果。
+    """
+    match = _KIND_REASON.search(str(item.get("type_reason") or ""))
+    letter = match.group(1) if match else ""
+    return letter, _KIND.get(letter, "")
+
+
+def kinds_of(files: list[dict[str, str]]) -> list[tuple[str, str]]:
+    """``files`` 每一项的种类码；要在人工回答改写 ``type_reason`` 之前调用。"""
+    return [_kind_of(item) for item in files]
+
+
+def apply_answers(
+    files: list[dict[str, str]],
+    *,
+    roles: list[tuple[str, str]] | None = None,
+    patent_type: str = "",
+    spellings: list[str] | None = None,
+) -> list[str]:
+    """把用户对 ``DISTILL_ASK`` 的回答写回分类结果；人工指定优先于自动判断。
+
+    ``spellings`` 是命令行里各文件的原样写法；``--role`` 的路径与它一模一样时指向明确。
+    角色按命令行顺序匹配到批内文件，同一条输入只能有一个角色；「原判」只记自动判断的结果。
+    要改角色的文件必须读得到正文；与原判一致的确认不需要。专利类型在没有判出、或只凭正文类型词判出时改写；
+    工具认得出的公开号种类码对应的类型与指定不一致时不改，改为报错（类型不同应拆成两个档案）。
+    """
+    errors: list[str] = []
+    given = _given_spellings(files, spellings)
+    picked: dict[int, str] = {}
+    for raw_path, role in roles or []:
+        if not _is_real_file(raw_path):
+            # 系统按原样打不开的写法（普通文件后面加 / 或 /. 等）不算批内文件
+            errors.append(f"--role 指向的文件不在本批输入里：{shown_path(raw_path)}")
+            continue
+        hits = _role_hits(raw_path, files, given)
+        if not hits:
+            errors.append(f"--role 指向的文件不在本批输入里：{shown_path(raw_path)}")
+            continue
+        if len(hits) > 1:
+            # 用别名同时对上多个条目：只是确认原判时不用改任何东西；要改判就说不清落到哪一个
+            if any(str(files[i].get("role") or "") != role for i in hits):
+                errors.append(
+                    f"同一文件传了两次：{shown_path(files[hits[0]]['path'])}，--role {role} 不知道该落到哪一个，请只保留一个"
+                )
+            continue
+        # 写法与某一个条目一模一样时指向明确，就是它，哪怕它与别的条目是同一个文件
+        index = hits[0]
+        if index in picked and picked[index] != role:
+            errors.append(f"同一文件给了不同角色：{shown_path(files[index]['path'])}（{picked[index]} 与 {role}）")
+            continue
+        picked[index] = role
+    for index, role in picked.items():
+        item = files[index]
+        auto_role = str(item.get("role") or "")
+        if auto_role == role:
+            continue  # 与原判一致，只是确认，不要求正文可读
+        if not _read_text(item["path"]).strip():
+            errors.append(f"读不到正文，不能靠人工指定角色建档：{shown_path(item['path'])}，请换成可读的文件")
+            continue
+        item["role"] = role
+        item["reason"] = "人工指定" if not auto_role else f"人工指定（原判 {auto_role}）"
+    if patent_type:
+        for item in files:
+            detected = str(item.get("patent_type") or "")
+            if detected == patent_type:
+                continue
+            letter, kind_type = _kind_of(item)
+            if kind_type and kind_type != patent_type:
+                errors.append(
+                    f"{shown_path(item['path'])} 的公开号种类码是 {letter}（{kind_type}），"
+                    f"与 --patent-type {patent_type} 不一致；类型不同的材料请拆成两个档案"
+                )
+                continue
+            item["patent_type"] = patent_type
+            item["type_reason"] = "人工指定" if not detected else f"人工指定（原判 {detected}）"
+    return errors
+
+
+def triage_manual_asks(
+    files: list[dict[str, str]],
+    planned: dict[str, Any],
+    kinds: list[tuple[str, str]],
+    spellings: list[str] | None = None,
+) -> tuple[list[str], list[str]]:
+    """带回答重跑时，把 ``plan_batch`` 的 ``asks`` 分成 ``(还能用参数关掉的追问, 参数答不了的错误)``。
+
+    退出码 3 只留给确实答得上的追问，所以逐项核对可答前提，不看提示文字：
+    - 缺角色：无角色的文件要读得到正文，并且能按命令行原样写法问出来、照抄作答只落到它一个。
+      否则直接报错：读不到正文、同一种写法传两次、写法系统打不开（普通文件后面加 / 或 /.）、文件名含换行。
+    - 缺类型：全部可用文件都没有类型时才追问；分类认出的种类码不止一种时，任何 ``--patent-type`` 都会被拒。
+    - 只有交底：类型怎么答都建不了档，「缺申请文件或公开文本」是报错。
+    - 类型不止一种：「请拆开」是报错；还有角色没答时先只追问角色。
+    提示是一行一条记录：路径里有控制字符时不追问（角色回答要照抄路径），报错文字里把控制字符转成转义序列。
+    """
+    given = _given_spellings(files, spellings)
+    missing = [index for index, item in enumerate(files) if not item.get("role")]
+    unanswerable: list[str] = []
+    spellable: dict[int, str] = {}
+    for index in missing:
+        path = files[index]["path"]
+        if not _read_text(path).strip():
+            unanswerable.append(f"读不到正文，不能靠人工指定角色建档：{shown_path(path)}，请换成可读的文件")
+            continue
+        reason = _unaskable_reason(files, given, index)
+        if reason:
+            unanswerable.append(reason)
+        else:
+            spellable[index] = given[index]
+    if unanswerable:
+        return [], unanswerable
+
+    pending: list[str] = []
+    if missing:
+        pending.append("role " + "、".join(spellable[index] for index in missing))
+    usable = [item for item in files if item.get("role")]
+    types = {item["patent_type"] for item in usable if item.get("patent_type")}
+    if usable and not types:
+        if not missing and all(item.get("role") == "disclosure" for item in usable):
+            # 只有交底：类型怎么答都建不了档
+            return [], ["文风收录申请文件；思路按案件收录申请文件或公开文本"]
+        kind_types = sorted({kind for _, kind in kinds if kind})
+        if len(kind_types) > 1:
+            if not pending:
+                return [], [
+                    f"公开号种类码不止一种（{' / '.join(kind_types)}），任何 --patent-type 都会被拒，请拆成两个档案"
+                ]
+        else:
+            pending.append("patent_type " + "、".join(shown_path(item["path"]) for item in usable))
+    if pending:
+        return pending, []
+    return [], list(planned.get("asks") or [])
