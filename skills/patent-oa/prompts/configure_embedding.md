@@ -60,6 +60,6 @@ python skills/patent-oa/tools/config.py selftest
 
 ## 禁止
 
-- 把 API Key 写入仓库 `docs/oa/embedding.config.yaml`  
+- 把 API Key 写入仓库模板 `skills/patent-oa/docs/embedding.config.yaml`
 - 在聊天记录外的可提交文件中明文落 Key  
 - 自检失败却声称「向量已就绪」

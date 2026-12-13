@@ -21,7 +21,7 @@ user-invocable: false
 ## 步骤
 
 1. **`Read`** `prompts/guardrails.md` → `prompts/intake.md`
-2. `tools/classify_distill.py` 读入文件并建档。退出码 3 时只补问 `DISTILL_ASK` 那一项，带上回答重跑
+2. `tools/classify_distill.py` 读入文件并建档。退出码 3 时只补问 `DISTILL_ASK` 那一项，带上回答重跑：问 `role` 加 `--role 路径=角色`（disclosure / application / publication / publication_a / publication_b；路径照 `DISTILL_ASK` 里问的写法原样填），问 `patent_type` 加 `--patent-type invention|utility_model|design`；提示「请拆开」就分两批各建一个档案；提示缺材料（只有交底）就补申请文件或公开文本，不要靠参数硬答；工具认得出的公开号种类码与 `--patent-type` 不一致时会报 `DISTILL_ERROR`，按提示拆成两个档案
 3. 有 `DISTILL_STYLE` 则 **`Read`** `prompts/style_distill.md`，写批次根目录的 `style.md`、`sections/application.md`、`samples.md`
 4. 每一行 `DISTILL_CASE` **`Read`** `prompts/strategy_distill.md`，只写该案的 `策略观察.md` 与 `playbook.yaml`
 5. `tools/validate_distill.py --dir <批次目录>`，见到 `DISTILL_OK` 再出页面
