@@ -25,8 +25,8 @@ user-invocable: false
 派工必须先 `Read` 对方 `SKILL.md`，再按其流程跑**该包** `tools/`。解读包被对照表派工时：Obsidian 未就绪则降级 `outputs/patent_reader/`；`claim_features.json` 仍拆从权，**填格默认只写入独权行**，用户点名连从权再加行。
 
 1. `prompts/guardrails.md` → `intake.md`（先 `--alloc`；三件套不齐只提问。收齐并 `INTAKE_OK:1` 后才分析）
-2. 缺 `claim_features.json` 或对照专利的 `description_paragraphs.json` → **`Read` `skills/patent-reader/SKILL.md`**。对照表只要这两份文件（从属权也拆进特征行）。不写通俗笔记、不入库、不裁附图。全文 PDF 用解读包 `fetch_patent_pdf.py`。下不来就请用户给 PDF。
-3. 用户允许补 D 且有空格 → **`Read` `skills/patent-search/SKILL.md`**，再按其 `covers_rank.md` 出旁路
+2. 缺 `claim_features.json` 或对照专利的 `description_paragraphs.json` → **`Read` `skills/patent-reader/SKILL.md`**。对照表只要这两份文件（从属权也拆进特征行）。不写通俗笔记、不入库、不裁附图。全文按解读包第 1 步取证（有专利 MCP 时先经它取，否则 `fetch_patent_pdf.py`）。都下不来就请用户给 PDF。
+3. 用户允许补 D 且有空格 → **`Read` `skills/patent-search/SKILL.md`**，再按其 `covers_rank.md` 出旁路（有专利 MCP 且没有现成检索列表时，候选经它补搜）
 4. `prompts/fill_chart.md` 填格（跨列同色、书面对应说明、完整摘录）
 5. `python skills/patent-chart/tools/emit_chart.py --json <payload.json> --into <INTAKE_DIR>`（默认请求一次 GitHub 写 star 数；离线加 `--offline`）
 6. 交付末块 **`Read` `prompts/delivery_confirm.md`**

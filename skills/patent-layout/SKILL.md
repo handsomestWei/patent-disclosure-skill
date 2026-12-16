@@ -64,6 +64,7 @@ python skills/patent-layout/tools/emit_briefs.py --dir outputs/{案件}/fence
 - 细则 `prompts/guardrails.md`。脚本只用本包 `tools/`。
 - 只做保护型；本趟只出中国交底。**未确认立项，不分件**；确认只在对话里，不在文件里勾选。
 - 未检索不得标空白；公开方案已较多或材料不够的节点不得列为本轮。
+- 功效矩阵查密度：有专利 MCP 时用它，否则用本包公布站副本；`hits` 只是一页条数，不是总量。
 - 覆盖计数不是授权率、价值分；不写「高价值达标」。
 - Agent 不读、不回写 HTML；不把 HTML 交给交底包当输入。
 

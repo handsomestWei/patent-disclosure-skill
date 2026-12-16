@@ -29,7 +29,7 @@ user-invocable: false
 | Step 2 | `prompts/project_scan.md`；有 `.tex` 再 `Read prompts/tex_scan.md` |
 | Step 3–4 | `prompts/invention/` · `utility_model/` · `design/` 挖点 |
 | 填表 / 线稿 | `prompts/fill_*`、`image_gen.md`、`*_lineart_*.md`；外观视图口径 `references/design_view_cnipa.md`；外观成文前 `tools/check_design_views.py`；结构案成文前 `tools/check_source_parts.py` |
-| Step 5 | `prompts/prior_art_search.md`（轻量查新：3～4 个手段短语，LLM 摘要精排。有专利检索 MCP 则跳过公布站；否则一词一页） |
+| Step 5 | `prompts/prior_art_search.md`（轻量查新，LLM 摘要精排）。有专利 MCP 则走 A0 并 `Read prompts/patent_mcp.md`，跳过公布站；否则 3～4 个手段短语、一词一页 |
 | Step 5.5 | 同文件「**D1 锁定与区别特征 Fk**」：主比对钉一篇最接近 + 逐特征表（可 D2 补行）+ **三态门禁**，落 `查新与区别定位_*.md`。三态都进 Step 6/7；**不过**仍成文但创造性降级 |
 | 旁路 · 蒸馏参考 | 用户点名蒸馏档，或经根路由「组合路由」带来档案路径时，Step 5.5 之后 `prompts/distill_ref.md`；没有则跳过 |
 | Step 6 | `prompts/disclosure_preview.md`：**默认不等人**，直接 Step 7。仅用户点名「预览 / 先看方向 / 确认后再写」才停。方向摘要写入定稿回复、**交付后请确认**之前 |
@@ -38,7 +38,7 @@ user-invocable: false
 | 迭代 | `iteration_context.md` / `merger.md` / `correction_handler.md` |
 | 交付对话 | 定稿回复末块 `prompts/delivery_confirm.md`（标题固定 **交付后请确认**；首篇可提示专利布局口令，不进入布局流程） |
 
-查新：`prompts/prior_art_search.md`。有专利检索 MCP 则走 A0、跳过公布站；否则脚本 `tools/crawl/cnipa_epub_search.py`（整仓路径 `skills/patent-disclosure/tools/crawl/cnipa_epub_search.py`）。
+查新：`prompts/prior_art_search.md`。有专利 MCP 则走 A0、按 `prompts/patent_mcp.md` 检索并跳过公布站；否则脚本 `tools/crawl/cnipa_epub_search.py`（整仓路径 `skills/patent-disclosure/tools/crawl/cnipa_epub_search.py`）。
 
 ## 护栏
 

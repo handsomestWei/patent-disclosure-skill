@@ -66,6 +66,12 @@ python skills/patent-reader/tools/vault/check_obsidian_env.py --set "库路径" 
 
 ### 第 1 步：取证与结构化
 
+**有专利 MCP 时（只有公开号、无本地全文时优先走它）**：会话里有专利 MCP（工具名或描述涉及专利的全文、著录、法律状态等）时，用它取这一件的权利要求书与说明书全文，替代下文的 `fetch_patent_pdf.py`：
+
+- 先读工具描述与入参表，按公开号取，只取这一条。首次返回先看是否真成功（有无 `error` / `code`），再认字段：哪段是权利要求、哪段是说明书。
+- 全文原样落成 `outputs/patent_reader/${RUN}/source/<公开号>.txt`：依次写摘要、权利要求书、说明书，每段顶格写标题，去掉 HTML 标签，保留原有编号与段号，不删改、不概括。随后走下文「已有全文」入口 extract。
+- 取不到、核对不过或该件未收录 → 回退下文默认入口。外观件仍走 `fetch_design_views.py`。海外件默认仍走 `fetch_gp_fulltext.py`；被限流或连不上、而专利 MCP 收录该件时，同样按上面两步取全文落成文本，引文保留原文语种。
+
 **海外公开号**（US / EP / WO / JP / KR 等，不是 `CN…`）：只跑下面一条，一次请求写出 `claim_tree.json`、`raw_sections.jsonl`、`description_paragraphs.json`、`source_manifest.json`、`synthesis_bundle.json`，并下载官方 PDF 到 `source/`：
 
 ```bash
@@ -113,7 +119,7 @@ python skills/patent-reader/tools/extract/fetch_design_views.py \
 
 依赖与本包国知局爬虫相同（`skills/patent-reader/tools/crawl/requirements-cnipa.txt` + Chromium）。取证后继续 `type_hooks` → AppearanceSchema；附图以 `figures/manifest.json` 为准（无需再跑 PDF 附图裁切）。
 
-用户已提供 PDF/全文路径时：**跳过** `fetch_patent_pdf`，直接 extract。
+用户已提供 PDF/全文路径，或上文经专利 MCP 落成全文时：**跳过** `fetch_patent_pdf`，直接 extract。
 
 ```bash
 python skills/patent-reader/tools/extract/extract_patent_text.py \

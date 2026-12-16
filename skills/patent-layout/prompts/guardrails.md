@@ -32,7 +32,7 @@
 
 ## 工具与派工
 
-- 脚本只用本包 `tools/`。矩阵查密度用本包副本 `tools/crawl/cnipa_epub_search.py`，用户自备 Word 用本包 `import_core_docx.py`。不调交底包、检索包的 `tools/`。
+- 脚本只用本包 `tools/`。矩阵查密度默认用本包副本 `tools/crawl/cnipa_epub_search.py`（有专利 MCP 时按 `matrix.md` 用它），用户自备 Word 用本包 `import_core_docx.py`。不调交底包、检索包的 `tools/`。
 - 派工先 `Read` 对方 `SKILL.md`，再按其流程跑**该包** `tools/`：核心专利起点按组合路由派解读包（布局派工），确认后分件派交底包。交接只传路径，见 `references/handoff.md`。
 - 用户自备交底 Word / 公开号不是「缺交底、先写一篇」：只转格式或派解读，不进交底成文。
 

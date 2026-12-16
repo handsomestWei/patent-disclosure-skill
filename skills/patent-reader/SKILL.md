@@ -24,7 +24,7 @@ user-invocable: false
 2. 用户要读懂、且为实用新型或外观：**`Read`** `prompts/type_hooks.md` + `prompts/fill_*`
 3. 笔记 / 自检：`obsidian_ofm_companion.md`、`patent_reader_self_check.md`
 
-工具在本包 **`tools/`**（`extract/` · `analyze/` · `vault/` · `google_patents/`）。中国件 PDF：`tools/extract/fetch_patent_pdf.py`；海外件全文：`tools/extract/fetch_gp_fulltext.py`；入库：`tools/vault/write_patent_obsidian_note.py`。特征行校验：`tools/analyze/validate_claim_features.py`。`tools/google_patents/` 与检索包同名目录内容一致，改动须同步两处。
+工具在本包 **`tools/`**（`extract/` · `analyze/` · `vault/` · `google_patents/`）。中国件 PDF：`tools/extract/fetch_patent_pdf.py`；海外件全文：`tools/extract/fetch_gp_fulltext.py`；有专利 MCP 时全文先经它取，落成文本后走 `tools/extract/extract_patent_text.py`（见 `prompts/patent_plain_reader.md` 第 1 步）；入库：`tools/vault/write_patent_obsidian_note.py`。特征行校验：`tools/analyze/validate_claim_features.py`。`tools/google_patents/` 与检索包同名目录内容一致，改动须同步两处。
 
 ## 护栏
 

@@ -52,7 +52,7 @@
 | 实用新型 | `skills/patent-disclosure/prompts/utility_model/` + `prompts/fill_structure_schema.md`（含 **`figure_plan.yaml`**） |
 | 外观设计 | `skills/patent-disclosure/prompts/design/` + `prompts/fill_appearance_schema.md`（含 **`figure_plan.yaml`**） |
 
-查新时把类型传给检索工具：`--type invention|utility_model|design`（见 `prior_art_search.md`）。
+查新时按类型过滤：走公布站传 `--type invention|utility_model|design`，走专利 MCP 用它的类型过滤参数（见 `prior_art_search.md`）。
 
 ## 总结性反问（材料更偏实用 / 外观时）
 
