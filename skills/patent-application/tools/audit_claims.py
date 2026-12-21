@@ -23,10 +23,18 @@ from stdio_utf8 import ensure_utf8_stdio
 from lexicon import promo_pattern
 
 CLAIM_START = re.compile(r"(?m)^\s*(\d+)\s*[.、．]\s*")
-REFERENCE = re.compile(
-    r"权利要求\s*(\d+)(?:\s*[-—~～至]\s*(\d+))?"
-    r"|权利要求\s*(\d+)\s*(?:或|、)\s*(\d+)"
+_CLAIM_ITEM = r"\d+(?:\s*[-–—~～至到]\s*(?:权利要求\s*)?\d+)?"
+_CLAIM_COMMA_TAIL = (
+    r"(?=\s*(?:所述|中?任[一意]|之一|的(?:方法|装置|系统|设备|用途|产品|介质)))"
 )
+REFERENCE = re.compile(
+    rf"权利要求\s*(?:"
+    rf"({_CLAIM_ITEM}(?:\s*(?:[、,，]|以及|或者?|和|及|与)\s*(?:权利要求\s*)?{_CLAIM_ITEM})+){_CLAIM_COMMA_TAIL}"
+    rf"|({_CLAIM_ITEM}(?:\s*(?:[、]|以及|或者?|和|及|与)\s*(?:权利要求\s*)?{_CLAIM_ITEM})*)"
+    rf")"
+)
+_RANGE_ITEM = re.compile(r"(\d+)(?:\s*[-–—~～至到]\s*(?:权利要求\s*)?(\d+))?")
+_MAX_RANGE_SPAN = 500
 TERM_INTRO = re.compile(r"(?:所述|该)([\u4e00-\u9fffA-Za-z][\u4e00-\u9fffA-Za-z0-9_-]{1,20})")
 PLACEHOLDER = re.compile(r"\[(?:TO CONFIRM|待确认)[^\]]*\]", re.IGNORECASE)
 INDEPENDENT_OPEN = re.compile(r"^一种.{0,60}(方法|系统|装置|设备)")
@@ -53,12 +61,15 @@ def split_claims(text: str) -> list[tuple[int, str]]:
 def references(body: str) -> list[int]:
     result: list[int] = []
     for match in REFERENCE.finditer(body):
-        if match.group(1):
-            start = int(match.group(1))
-            finish = int(match.group(2) or start)
-            result.extend(range(start, finish + 1))
-        else:
-            result.extend((int(match.group(3)), int(match.group(4))))
+        span = match.group(1) or match.group(2) or ""
+        for item in _RANGE_ITEM.finditer(span):
+            start = int(item.group(1))
+            finish = int(item.group(2) or start)
+            lo, hi = min(start, finish), max(start, finish)
+            if hi - lo <= _MAX_RANGE_SPAN:
+                result.extend(range(lo, hi + 1))
+            else:
+                result.extend((lo, hi))
     return sorted(set(result))
 
 
@@ -80,6 +91,7 @@ def audit(text: str) -> list[Finding]:
         return [Finding("ERROR", None, "NO_CLAIMS", "未识别到以“1.”形式起始的权利要求。")]
 
     numbers = [number for number, _ in claims]
+    known_numbers = set(numbers)
     expected = list(range(1, len(claims) + 1))
     if numbers != expected:
         findings.append(
@@ -90,7 +102,6 @@ def audit(text: str) -> list[Finding]:
     claim_map: dict[int, str] = {}
     for number, body in claims:
         compact = normalize(body)
-        claim_map[number] = compact
         refs = references(body)
 
         if not body:
@@ -113,7 +124,7 @@ def audit(text: str) -> list[Finding]:
                 findings.append(
                     Finding("ERROR", number, "FORWARD_REFERENCE", f"引用了非在先权利要求{ref}。")
                 )
-            if ref not in claim_map:
+            if ref not in known_numbers:
                 findings.append(
                     Finding("ERROR", number, "MISSING_REFERENCE", f"引用的权利要求{ref}不存在。")
                 )
@@ -131,7 +142,9 @@ def audit(text: str) -> list[Finding]:
                 Finding("WARNING", number, "RESULT_LANGUAGE", "含结果或宣传性措辞，确认是否改为技术限定。")
             )
 
-        searchable_basis = previous_text + "".join(claim_map.get(ref, "") for ref in refs)
+        searchable_basis = previous_text + "".join(
+            claim_map.get(ref, "") for ref in refs if ref < number
+        )
         skip_terms = {"方法", "装置", "设备", "系统", "步骤", "程序", "权利要求"}
         for match in re.finditer(
             r"所述(?!的方法|的装置|的系统|的设备|权利要求)([\u4e00-\u9fffA-Za-z][\u4e00-\u9fffA-Za-z0-9_-]{1,20})",
@@ -168,6 +181,7 @@ def audit(text: str) -> list[Finding]:
                         f"术语“{term}”可能缺少清晰的前置基础。",
                     )
                 )
+        claim_map[number] = compact
         previous_text += compact
 
     return findings
