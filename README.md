@@ -173,6 +173,36 @@ Discuss this slot · <a href="mailto:handsomestWei@hotmail.com">handsomestWei@ho
 </tr>
 </table>
 
+### 按需接入 · 专利库 · 生图 · 领域知识
+
+<table width="100%" border="1" cellpadding="12" cellspacing="0">
+<tr>
+<th width="16%" align="left">能力</th>
+<th width="42%" align="left">技能内置</th>
+<th width="42%" align="left">扩展点</th>
+</tr>
+<tr>
+<td valign="top">交底查新</td>
+<td valign="top">国知局公布站一词一页，必要时补 Google Patents，不用另配账号。官网和谷歌线路不稳，公布站也容易被拦，摘要和全文经常拿不全。</td>
+<td valign="top">对话时指定外部专利 MCP 即可，检索、摘要、权利要求改走该库。比爬官网更稳，字段也更全。</td>
+</tr>
+<tr>
+<td valign="top">生图</td>
+<td valign="top">用当前对话模型出线稿，件号仍本地叠标，开箱能画。效果随该模型的生图能力起伏，轮廓容易糊、走样。</td>
+<td valign="top">对话时指定外部生图 MCP 或接口即可。可换更合适的生图工具，线稿往往更干净。</td>
+</tr>
+<tr>
+<td valign="top">发明公式</td>
+<td valign="top">材料里的公式优先照录，缺式时用仓库通用范式起草，没有领域库也能补。范式偏通用，难贴产线或学科专用写法。</td>
+<td valign="top">可外挂本领域公式范式，覆盖或追加仓库里的通用菜单。补写的式子更接近本行业习惯。说明见 <a href="skills/patent-disclosure/references/formulas/README.md">formulas/README.md</a>。</td>
+</tr>
+<tr>
+<td valign="top">布局立项评分</td>
+<td valign="top">默认用 GB/T 42748 三维加围栏可行性表，立项后做弱校验。口径固定，不便改成另一套评分门槛。</td>
+<td valign="top">可整表替换立项评分表，按另一套口径打分。说明见 <a href="skills/patent-layout/references/scorecards/README.md">scorecards/README.md</a>。</td>
+</tr>
+</table>
+
 ---
 
 ## 子技能列表

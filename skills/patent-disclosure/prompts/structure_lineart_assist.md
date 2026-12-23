@@ -1,6 +1,6 @@
 # 实用新型结构线稿（成文前必做）
 
-**公共合同先读**：`prompts/image_gen.md`（线稿只有两条路；CAD 不得当线稿、不得入文）  
+**公共合同先读**：`prompts/image_gen.md`（线稿只有两条路；CAD 不得当线稿、不得入文）。用户已指定外部生图则再读 `prompts/image_gen_ext.md`。  
 **本文件合同**：`references/schemas/structure_lineart_brief.schema.yaml`  
 **按件拼装（轮廓之后）**：`prompts/structure_lineart_compose.md`  
 **前置**：已有或本轮将写出的 `structure_schema.yaml` + `figure_plan.yaml`（见 `fill_structure_schema.md`）  
@@ -22,8 +22,8 @@ python skills/patent-disclosure/tools/image_gen.py --case-dir "outputs/{案件�
 | mode | 做什么 |
 |------|--------|
 | `existing_lineart` | 材料已有合格 `kind: lineart`：入文这些 path；仍须按 `parts` overlay 件号（若原图无号） |
-| `img2img` | 有合格参考图（含高分 CAD/实拍）→ 写 brief → 门禁 → 图生图轮廓；失败则先描述再文生图 |
-| `txt2img` | 无过线参考图 → 写 brief（`source_paths` 可空）→ 按 StructureSchema 文生图 |
+| `img2img` | 有合格参考图（含高分 CAD/实拍）→ 写 brief → 门禁 → 按 `image_gen.md` 出轮廓 |
+| `txt2img` | 无过线参考图 → 写 brief（`source_paths` 可空）→ 按 `image_gen.md` 出轮廓 |
 
 ### 1. 读 YAML，联读多视 + 统一件号
 
@@ -52,7 +52,7 @@ python skills/patent-disclosure/tools/structure_lineart_gate.py \
 
 对每一 job：
 
-1. **轮廓层**（`mode` 不是 `existing_lineart` 时）：按 `image_gen.md` 图生图或「先描述再文生图」或文生图，写入 `output_path`。已有合格线稿则用原图当本视轮廓。  
+1. **轮廓层**（`mode` 不是 `existing_lineart` 时）：按 `image_gen.md` 出图（用户已指定外部生图则先 `Read` `image_gen_ext.md`，只走该路），写入 `output_path`。已有合格线稿则用原图当本视轮廓。  
 2. **按件拼装（必做）**：**`Read`** `prompts/structure_lineart_compose.md`。按 `parts` 写 `structure_lineart_compose.yaml`（每件一个槽位），跑 `structure_lineart_compose.py`：每件落 `lineart_assist/parts/{视}_{id}.svg`，总图 `*_composed.svg` 相对引用子文件。总装用 `crop`（子文件裁总装 PNG，隔离弱）；爆炸/分件用每件小图 `image`（仅 schema 已分开的可分离件，须先有单件图）。不要把整图 base64+clip 进总 SVG，也不要把一件再拆成筋/齿/螺栓。  
 3. **锚点定位**（`callout_mode: overlay`）：大模型读取**拼装后的图**（优先 composed SVG 的预览，或无号轮廓），逐个定位 job `callouts` 对应部件；把归一化 `anchor`、附近**图外留白** `label`、`confidence` 持久化到案件目录 `structure_callout_anchors.yaml`。合同见 `references/schemas/structure_callout_anchors.schema.yaml`。该视填写 `base_svg_path` 指向 composed SVG。
 

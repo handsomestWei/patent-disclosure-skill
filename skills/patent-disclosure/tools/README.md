@@ -78,6 +78,7 @@ python tools/distill_ref.py --ref <档案目录或档案id> --type invention --s
 | 脚本 / 文档 | 作用 |
 |-------------|------|
 | **`prompts/image_gen.md`** | Agent 合同：合格已有线稿 / 图生图 / 文生图；CAD 不得当线稿入文 |
+| **`prompts/image_gen_ext.md`** | 用户指定外部生图（MCP 或 API 端点）时才读；失败就停，不改回宿主 |
 | **`image_gen.py`** | 读 figure_plan，打印 `mode` / `fallback` |
 
 ```bash

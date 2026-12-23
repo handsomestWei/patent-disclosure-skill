@@ -37,7 +37,7 @@
    - **入文须同时选**：合格/生成的 `lineart` **和** 干净实拍 `photo_clean`（md 与 Word 都嵌）。CAD 禁止入文；`photo_scene` 默认不入。`covers` / 图题用官方全称（主视图、后视图…、立体图）  
    - 要点落面缺源图 → `uncertain`；故意不交的面只写 `omitted_views`，禁止默补六视  
    - `theme_summary` = 当前产品外观主题；`patent_type: design`；`mode: disclosure`  
-5. **外观线稿（必做）**：先跑视图检查（漏视/虚线/新事项），再 **`Read`** `references/design_view_cnipa.md`，再 **`Read`** `prompts/image_gen.md` 与 `prompts/design_lineart_assist.md`。不问用户。先 `image_gen.py`：已有线稿须过 4.2 清单才入文，否则重画。实拍仍入文，只是不当线稿；透视棚拍不得当合格正投影。CAD 投影不是线稿、不入文。仅 `PATENT_SKILL_SKIP_LINEART=1` 或用户明确不要线稿才跳过。
+5. **外观线稿（必做）**：先跑视图检查（漏视/虚线/新事项），再 **`Read`** `references/design_view_cnipa.md`，再 **`Read`** `prompts/image_gen.md` 与 `prompts/design_lineart_assist.md`（用户已指定外部生图则再 `Read` `prompts/image_gen_ext.md`）。不问用户。先 `image_gen.py`：已有线稿须过 4.2 清单才入文，否则重画。实拍仍入文，只是不当线稿；透视棚拍不得当合格正投影。CAD 投影不是线稿、不入文。仅 `PATENT_SKILL_SKIP_LINEART=1` 或用户明确不要线稿才跳过。
 
 ```bash
 python skills/patent-disclosure/tools/check_design_views.py --case-dir "outputs/{案件标识}"

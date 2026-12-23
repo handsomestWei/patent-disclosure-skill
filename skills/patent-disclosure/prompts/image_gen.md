@@ -15,7 +15,7 @@ python skills/patent-disclosure/tools/image_gen.py --case-dir "outputs/{案件�
 ## 线稿从哪来（只有两条）
 
 1. **材料里已有合格线稿**：`kind: lineart`，且内容匹配 + 画质过关（见打分）。**直接入文**，不再生成。  
-2. **大模型生成**：先图生图；图生图不可用则 **先写参考图细节描述，再文生图**。无参考图则直接文生图。
+2. **大模型生成**：用户已指定外部生图 → **`Read` `image_gen_ext.md`**，只走用户指定的那一路。未指定 → 宿主路径：先图生图；图生图不可用则 **先写参考图细节描述，再文生图**。无参考图则直接文生图。
 
 **不是**线稿（不得标成 `kind: lineart`）：
 
@@ -52,7 +52,7 @@ python skills/patent-disclosure/tools/image_gen.py --case-dir "outputs/{案件�
 - 外观实拍条同样 `use_in_disclosure: true`，与对应视线稿用 `relates_to: same_state` 互链。  
 - `kind: cad`：**禁止** `use_in_disclosure: true`。
 
-CAD 投影进 figure_plan 后**重评分**，再跑本脚本；有合格线稿才跳过生成，否则图生图（CAD/实拍可作参考）或文生图。另存新时间戳稿。CAD 图本身不入文。
+CAD 投影进 figure_plan 后**重评分**，再跑本脚本；有合格线稿才跳过生成，否则按下方「谁来出图像素」（CAD/实拍可作参考）。另存新时间戳稿。CAD 图本身不入文。
 
 ## 生成策略（途经 2）
 
@@ -61,14 +61,19 @@ CAD 投影进 figure_plan 后**重评分**，再跑本脚本；有合格线稿�
 | mode | 何时 | Agent 做什么 |
 |------|------|----------------|
 | `existing_lineart` | 已有合格线稿 | 入文这些 path；**不要**再调生图 |
-| `img2img` | 有合格参考图（含高分 CAD/实拍） | 宿主图生图，`reference_images` 为条件输入 |
-| `txt2img` | 没有任何过线的参考图 | 按 schema + `gen_prompt` 文生图 |
+| `img2img` | 有合格参考图（含高分 CAD/实拍） | 见下方「谁来出图像素」 |
+| `txt2img` | 没有任何过线的参考图 | 见下方「谁来出图像素」 |
 
-`mode=img2img` 时必带 `fallback: describe_then_txt2img`：
+**谁来出图像素**（`mode` 不是 `existing_lineart` 时）：
 
-1. 先尝试图生图。  
-2. 宿主没有图生图 / 调用失败 / 无法把参考图当条件输入 → **不要停**。对每张参考图写一段可见细节（轮廓、开口、相对位置、禁止臆造的部分），写入 `lineart_assist/{视}_describe.md`。  
-3. 用该描述 + `gen_prompt` **文生图**，仍禁止发明未见结构。`gen_prompt` 和线稿只许出现 `structure_schema.parts` / 本视 `visible_part_ids` 里的件；其余进 `uncertain`，不要画进轮廓、不要写进权要。
+- **用户已指定外部生图**：`Read` `image_gen_ext.md`，只走用户指定的那一路。失败就停，告诉用户，等用户改信息或改口。不要改回宿主，不要另试别的工具。
+- **用户未指定**：走宿主。`img2img` 时脚本会带 `fallback: describe_then_txt2img`：
+  1. 先尝试宿主图生图，`reference_images` 为条件输入。  
+  2. 宿主没有图生图 / 调用失败 / 无法把参考图当条件输入 → **不要停**。对每张参考图写一段可见细节（轮廓、开口、相对位置、禁止臆造的部分），写入 `lineart_assist/{视}_describe.md`。  
+  3. 用该描述 + `gen_prompt` **文生图**，仍禁止发明未见结构。  
+  `txt2img` 则按 schema + `gen_prompt` 宿主文生图。
+
+`gen_prompt` 和线稿只许出现 `structure_schema.parts` / 本视 `visible_part_ids` 里的件；其余进 `uncertain`，不要画进轮廓、不要写进权要。
 
 不要写死某一家出图工具名。
 

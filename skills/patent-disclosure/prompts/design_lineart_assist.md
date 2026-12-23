@@ -1,10 +1,10 @@
 # 外观线稿（成文前必做）
 
-**公共合同先读**：`prompts/image_gen.md`（线稿只有两条路；CAD 不得当线稿、不得入文）  
+**公共合同先读**：`prompts/image_gen.md`（线稿只有两条路；CAD 不得当线稿、不得入文）。用户已指定外部生图则再读 `prompts/image_gen_ext.md`。  
 **视图口径**：`references/design_view_cnipa.md`（审查指南 4.2；与申请文件同一清单）  
 **本文件合同**：`references/schemas/design_lineart_brief.schema.yaml`  
 **前置**：已有或本轮将写出的 `appearance_schema.yaml` + `figure_plan.yaml`（见 `fill_appearance_schema.md`）  
-**性质**：交底入文线稿。途经 1 用材料里已有合格线稿；途经 2 由大模型生成（图生图优先，否则先描述再文生图）。  
+**性质**：交底入文线稿。途经 1 用材料里已有合格线稿；途经 2 由大模型生成。用户已指定外部生图则按 `image_gen_ext.md`；未指定则宿主图生图优先，否则先描述再文生图。  
 **外观入文**：干净**实拍**与**线稿**都要进 Markdown 和 Word；实拍不是线稿，但必须贴进交底。
 
 ## 开关
@@ -25,8 +25,8 @@ python skills/patent-disclosure/tools/image_gen.py --case-dir "outputs/{案件�
 | mode | 做什么 |
 |------|--------|
 | `existing_lineart` | 材料已有合格 `kind: lineart`：入文这些 path，**不要**再调生图 |
-| `img2img` | 有合格参考图（含高分 CAD/实拍）→ 写 brief → 门禁 → 图生图；失败则 `describe_then_txt2img` |
-| `txt2img` | 无过线参考图 → 写 brief（`source_paths` 可空）→ 按 schema 文生图 |
+| `img2img` | 有合格参考图（含高分 CAD/实拍）→ 写 brief → 门禁 → 按 `image_gen.md` 出图 |
+| `txt2img` | 无过线参考图 → 写 brief（`source_paths` 可空）→ 按 `image_gen.md` 出图 |
 
 `design_photos` 列表中的干净实拍须 `use_in_disclosure: true`。
 
@@ -55,12 +55,12 @@ python skills/patent-disclosure/tools/design_lineart_gate.py \
 
 ### 3. 出图（仅 `mode` 不是 `existing_lineart`）
 
-对每一 job，按 `prompts/image_gen.md`：
+对每一 job，按 `prompts/image_gen.md`（用户已指定外部生图则先 `Read` `image_gen_ext.md`）：
 
-1. 有 `reference_images`：先图生图。宿主不能图生图或失败 → 对每张参考图写可见细节到 `lineart_assist/{视}_describe.md`，再文生图。  
-2. 无参考图：按 `gen_prompt` + AppearanceSchema 文生图。  
+1. 用户已指定外部生图：只走该路；失败就停，告诉用户。  
+2. 未指定：有 `reference_images` 则先宿主图生图；宿主不能图生图或失败 → 对每张参考图写可见细节到 `lineart_assist/{视}_describe.md`，再文生图。无参考图则按 `gen_prompt` + AppearanceSchema 文生图。  
 3. 不要写死某一家出图工具名。  
-4. 输出写到 `output_path`；宿主不能指定路径则复制过去。
+4. 输出写到 `output_path`；不能指定路径则复制过去。
 
 ### 4. 回写 figure_plan
 
@@ -106,7 +106,7 @@ python skills/patent-disclosure/tools/design_lineart_gate.py \
 
 - [ ] 已跑 `image_gen.py`；CAD 未当合格线稿、未入文  
 - [ ] `existing_lineart` 则未再调生图  
-- [ ] 否则已图生图，或已「先描述再文生图」/ 文生图  
+- [ ] 否则已按 `image_gen.md` 出图（用户指定外部生图则只走该路，失败未改回宿主）  
 - [ ] 干净实拍与线稿均为 `use_in_disclosure: true`；md 与 docx 都已嵌入  
 - [ ] 多视参照了 `relates_to` / `relates_hint`；线稿视与 `claimed_faces` 一致，未为省略面出图  
 - [ ] `line_scope` 已锁定；各视实线/虚线同一口径；已跑 `check_design_views.py`  
