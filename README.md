@@ -324,18 +324,12 @@ Discuss this slot · <a href="mailto:handsomestWei@hotmail.com">handsomestWei@ho
 
 ## 参考文档
 
-### 下一代模型提示、技能编写与实测
-
-- [Using GPT-5.5](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-5.5)
-  - 本地：[docs/next-gen-models/openai-using-gpt-5.5.md](docs/next-gen-models/openai-using-gpt-5.5.md)
-- [Skill authoring best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices)
-  - 本地：[docs/next-gen-models/claude-skill-authoring-best-practices.md](docs/next-gen-models/claude-skill-authoring-best-practices.md)
-- [SkillsBench: Benchmarking How Well Agent Skills Work Across Diverse Tasks](https://arxiv.org/html/2602.12670v4)
-  - 本地：[docs/next-gen-models/arxiv-2602.12670v4-skillsbench.md](docs/next-gen-models/arxiv-2602.12670v4-skillsbench.md)
-
 - [技能入口与 Agent 流程](SKILL.md)（交底 / 专利布局 / 申请文件 / 案卷会稿 / 著录检索 / 解读 / 政策简报 / 审查答复）
 - [详细安装说明](INSTALL.md)
 - [Obsidian 安装与可选社区插件（Windows）](skills/patent-reader/docs/obsidian-setup-guide.md)
+- OpenAI 使用 GPT-5.5：[Using GPT-5.5](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-5.5)
+- Claude 技能编写最佳实践：[Skill authoring best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices)
+- arXiv 智能体技能跨任务效果评测：[SkillsBench: Benchmarking How Well Agent Skills Work Across Diverse Tasks](https://arxiv.org/html/2602.12670v4)
 
 ---
 

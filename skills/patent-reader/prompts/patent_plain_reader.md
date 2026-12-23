@@ -10,15 +10,21 @@
 
 **与主流程关系**：本流程**不**执行 intake → 交底书 Step 1–8。
 
+## 阅读层次
+
+- **速读**：用户只要看懂权一、这篇保护什么。先取证，回答保护范围、技术问题、必要关系和原文位置后结束。不探测 Obsidian，不入库，不做图谱。
+- **精读**：权要树、特征、说明书支持与附图。笔记写到 `outputs/patent_reader/`。
+- **入库**：用户明确要写入知识库、做图谱或给地图用时，再走下面的库路径探测。
+
 ## 是否依赖 Obsidian？
 
-**强烈推荐配置 Obsidian 库**（`PATENT_READER_OBSIDIAN_VAULT`），才能完整体验索引、Canvas 知识图谱、术语网、关系图配色与公开线索旁注。  
-取证与中间产物**一律**写在用户工作区 `outputs/patent_reader/`（与 `outputs/patent-search/`、`outputs/exam-policy/` 同级）。无库时笔记也落在该目录（降级），解读主链路照常，但图谱与旁注体验会弱一截。  
-因此**对话一开始、取证之前**必须先探测环境；用户安装与可选社区插件见 **`docs/obsidian-setup-guide.md`**。
+入库和图谱才需要 Obsidian 库（`PATENT_READER_OBSIDIAN_VAULT`）。  
+取证与中间产物**一律**写在用户工作区 `outputs/patent_reader/`（与 `outputs/patent-search/`、`outputs/exam-policy/` 同级）。无库时笔记也落在该目录。  
+速读、对照表派工、布局派工都不要在取证前询问库路径。用户安装与可选社区插件见 **`docs/obsidian-setup-guide.md`**，仅入库时再引导。
 
-## 第 0 步（门禁）：探测 Obsidian 与库路径
+## 第 0 步（仅入库）：探测 Obsidian 与库路径
 
-**在向用户确认主题之外的实质步骤之前**，先运行：
+用户要入库时再运行：
 
 ```bash
 python skills/patent-reader/tools/vault/check_obsidian_env.py --json
@@ -27,7 +33,7 @@ python skills/patent-reader/tools/vault/check_obsidian_env.py --json
 | 结果 | Agent 行为 |
 |------|------------|
 | `status=ready` 且有 `resolved.vault` | 可 `--auto-accept` 写入持久化；本会话设置 `PATENT_READER_OBSIDIAN_VAULT` 后继续 |
-| `needs_user_input=true`（未装 / 多库 / 无库） | **暂停取证**，**强烈建议**用户给出库根路径以获得完整体验（常见：`C:\Users\<用户>\Documents\Obsidian Vault`）；仅当用户明确只要 Markdown / 不要库时，才降级 `outputs/`。**对照表派工 / 布局派工除外**：直接降级继续取证，不要问库路径 |
+| `needs_user_input=true`（未装 / 多库 / 无库） | 取证和速读不暂停。入库前再请用户给出库根路径；用户只要 Markdown / 不要库时，降级写 `outputs/`。**对照表派工 / 布局派工 / 速读**：直接降级继续取证，不要问库路径 |
 | 用户提供路径后 | 执行 `--set "路径"`（Windows 可选再加 `--setx`），并在后续 Shell 中带上该环境变量 |
 
 ```bash
@@ -438,7 +444,7 @@ python skills/patent-reader/tools/vault/build_patent_canvas.py \
 
 1. 笔记路径、Canvas 路径、索引页路径  
 2. 一句话结论、证据范围、应用场景要点  
-3. **`Read`** `skills/patent-reader/prompts/obsidian_plugin_guide.md` → 向用户出示**插件安装引导**（含社区插件 URL）
+3. 仅当本轮已入库时，再 **`Read`** `skills/patent-reader/prompts/obsidian_plugin_guide.md`，向用户出示插件安装引导。速读和未入库的精读不要引导配库。
 
 ### 第 8 步（交付后常问 · 推荐）：库内专利关联
 

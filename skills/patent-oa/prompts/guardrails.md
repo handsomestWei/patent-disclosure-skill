@@ -19,9 +19,11 @@
 - 把非历史案材料写入 `cases/history` 或案例向量，并当作 `case_id` 引用  
 - 把相对分写成授权率或授权概率；无门槛时按稳妥分最高一路写稿
 
-## 配置（对话交互 · 向量可选）
+## 配置（向量可选，默认不打断答复）
 
-**必须 `Read`** `skills/patent-oa/prompts/configure_embedding.md`，按问答收集后写文件：
+普通答复先用标签检索。未配置向量时不要先问配置，也不要为了答复去读安装说明。
+
+仅当用户明确要配置向量、开启向量，或本机已经确认过向量配置时，再 **`Read`** `skills/patent-oa/prompts/configure_embedding.md`：
 
 1. `python skills/patent-oa/tools/config.py recommend`  
 2. 问用户：跳过 / 推荐智谱 / 其他预设 / 自定义（URL+模型+维度+Key）  

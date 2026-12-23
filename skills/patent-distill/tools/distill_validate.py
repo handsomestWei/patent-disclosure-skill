@@ -2,6 +2,7 @@
 """校验 profile.yaml 与 playbook.yaml。"""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,21 @@ _APPLICATION_PIECES = {"权利要求书", "说明书", "说明书摘要", "说�
 _APPLY_KEYS = ("when_writing_disclosure", "when_writing_claims", "when_writing_spec")
 _MAX_APPLY = 400
 _MAX_SHORT = 80
+_GENERIC_PHRASES = (
+    "其特征在于",
+    "权利要求",
+    "说明书",
+    "实施例",
+    "本发明",
+    "实用新型",
+    "外观设计",
+    "技术领域",
+    "背景技术",
+)
+_PARAM_RE = re.compile(
+    r"\d+(?:\.\d+)?\s*(?:mm|cm|m|kg|g|℃|°C|%|MPa|kPa|rpm|ms|秒|分钟|小时)"
+)
+_SENTENCE_RE = re.compile(r"[^。！？\n]{12,}")
 
 
 def load_yaml(path: Path) -> dict[str, Any]:
@@ -237,6 +253,71 @@ def validate_playbook(playbook: dict[str, Any], profile: dict[str, Any]) -> list
     return errors
 
 
+def _compact(text: str) -> str:
+    return re.sub(r"[\s，。；：、,.!?;:]+", "", text or "")
+
+
+def _sample_texts(profile: dict[str, Any]) -> list[str]:
+    texts: list[str] = []
+    for item in profile.get("inputs") or []:
+        if not isinstance(item, dict):
+            continue
+        path = Path(str(item.get("path") or ""))
+        if path.is_file():
+            texts.append(path.read_text(encoding="utf-8", errors="replace"))
+    return texts
+
+
+def _distinctive_snippets(sample: str) -> list[str]:
+    snippets: list[str] = []
+    for match in _SENTENCE_RE.findall(sample):
+        compact = _compact(match)
+        if "其特征在于" in compact:
+            compact = compact.split("其特征在于", 1)[1]
+        if len(compact) < 12:
+            continue
+        if any(phrase in compact and len(compact) <= len(phrase) + 4 for phrase in _GENERIC_PHRASES):
+            continue
+        snippets.append(compact)
+        if len(compact) > 16:
+            for i in range(0, len(compact) - 15, 8):
+                window = compact[i : i + 16]
+                if any(phrase in window for phrase in _GENERIC_PHRASES):
+                    continue
+                snippets.append(window)
+    snippets.extend(_PARAM_RE.findall(sample))
+    return snippets
+
+
+def leak_errors(directory: Path, profile: dict[str, Any]) -> list[str]:
+    samples = _sample_texts(profile)
+    if not samples:
+        return []
+    snippets = []
+    for sample in samples:
+        snippets.extend(_distinctive_snippets(sample))
+    if not snippets:
+        return []
+    targets = [
+        directory / "playbook.yaml",
+        directory / "style.md",
+        directory / "sections" / "application.md",
+    ]
+    errors: list[str] = []
+    for path in targets:
+        if not path.is_file():
+            continue
+        compact = _compact(path.read_text(encoding="utf-8", errors="replace"))
+        for snippet in snippets:
+            token = _compact(snippet)
+            if len(token) < 3:
+                continue
+            if token in compact:
+                errors.append(f"{path.name} 含样本原句或参数：{snippet[:24]}")
+                break
+    return errors
+
+
 def validate_batch(directory: Path) -> list[str]:
     batch_path = directory / "batch.yaml"
     if not batch_path.is_file():
@@ -305,4 +386,5 @@ def validate_dir(directory: Path) -> list[str]:
             errors.extend(validate_playbook(load_yaml(playbook_path), profile))
     elif (directory / "playbook.yaml").is_file():
         errors.append("未启用思路时不要留下 playbook.yaml")
+    errors.extend(leak_errors(directory, profile))
     return errors

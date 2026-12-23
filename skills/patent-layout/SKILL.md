@@ -37,7 +37,7 @@ user-invocable: false
 
 ## 步骤
 
-**先 `Read` `prompts/guardrails.md`，再 `Read` `prompts/intake.md`。** 每个阶段只读一份。派工时 **`Read`** 对方 `SKILL.md` 并按该包执行，对方包自己跑自己的 `tools/`。
+**先 `Read` `prompts/guardrails.md`，再 `Read` `prompts/intake.md`。** 当前阶段需要时，可一并读取分解、突围、矩阵等相关提示；不要为无关阶段预读全部文件。业务依赖仍按阶段落盘。派工时 **`Read`** 对方 `SKILL.md` 并按该包执行，对方包自己跑自己的 `tools/`。
 
 | 阶段 | 再读 | 产出 |
 |------|------|------|

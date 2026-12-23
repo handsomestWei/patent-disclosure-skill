@@ -1,7 +1,7 @@
 ---
 name: patent-disclosure-skill
 description: "中国专利技能：挖掘专利点并撰写发明/实用新型/外观设计交底书；规划保护型1+N专利布局；将已有交底改写为申请文件四件套；规划发明母案与分案并核对原始披露；依据发明人材料衔接交底与申请；点名时把申请文件合并成文风，并按案件蒸馏权要选择思路，写交底或申请时可参考蒸馏结果；按著录项目检索公布公告，点名海外时检索美欧日韩等海外专利；解读中国及海外专利文献；基于已入库解读生成专利地图；对照审查政策撰写简报；辅助审查意见答复；编制权利要求对照表底稿（不构成法律意见）。| China patents: mine patent points and draft invention/utility-model/design disclosures; plan protective 1+N patent layouts; convert an existing disclosure into application documents; plan invention divisionals and check original disclosure; sequence disclosure and application from inventor materials; on request, merge drafting style from application documents and split claim-selection playbooks by case, then apply them when drafting disclosures or applications; search CNIPA bibliographic records, and overseas patents via Google Patents on request; interpret Chinese and overseas patent documents; generate a patent map from an interpreted vault; prepare examination-policy briefs; assist office-action responses; and prepare claim-chart worksheets (not legal opinions)."
-version: "5.8.0"
+version: "5.9.0"
 user-invocable: true
 argument-hint: "[可选：项目路径 / 交底书 / 申请底稿 / 发明分案 / 交底申请一起做 / 专利蒸馏 / 专利检索 / 专利号或 PDF / 专利地图 / 专利布局 / 专利围栏 / 政策简报 / 审查答复 / 对照表]"
 allowed-tools: Read, Write, Edit, Grep, Glob, WebSearch, Bash
@@ -34,6 +34,8 @@ allowed-tools: Read, Write, Edit, Grep, Glob, WebSearch, Bash
 | 用户这样说 | 前置门禁（不满足就停下说明） | 进入 | 明确不要做 |
 |------------|------------------------------|------|------------|
 | 专利挖掘、交底书、查新、实用新型、外观设计；`/patent-disclosure`、`/交底书` | 无 | 交底包 | 查新不进入检索包 |
+| 只要专利点 / 只挖点 / 不要成稿 | 无 | 交底包，任务停在挖点 | 不查新、不写交底、不出 Word |
+| 只查新 / 只要现有技术对比 | 有主题或材料 | 交底包，任务停在查新与区别定位 | 不成稿、不出 Word |
 | 专利布局、专利围栏、族树、保护型1+N、做围栏、`/patent-layout` — **须点名** | 须有核心件：定稿交底、草稿+材料、申请文件（权要+说明书）、或已公开/授权专利（公开号/PDF）。四种皆可；没有则停，说明先写交底或先读专利 | 布局包 | 不进专利地图。未确认立项，不分件写多篇。不自动写交底正文 |
 | 发明分案（含上下文中的「先做分案一」）、母案与分案规划、分案原始披露核验 — **须点名** | 规划可先列材料缺口；分案四件套须同案交底目录并先核验原始申请 | 先走申请文件包 `prompts/divisional.md`；仅写交底时再转发明交底 | 只撰写点名的案件；缺原始支持先交规划或核对稿 |
 | 申请文件、申请底稿、申报材料；`/申请底稿`、`/patent-apply` — **须点名** | **须指定交底目录**；按类型核对必需材料。发明/实用新型按同版查新与公式证据成文，缺证据只写有据部分 | 申请文件包 | 不把摘要当全文、建议当已实施事实 |
@@ -42,6 +44,8 @@ allowed-tools: Read, Write, Edit, Grep, Glob, WebSearch, Bash
 | 按著录字段查公布公告、个人公开清单、以图或权要生成检索式；`/patent-search` | 无 | 检索包 | 结果不写成交底查新 |
 | 海外检索、查美国 / 欧洲 / 日本 / 韩国专利、PCT 检索、「包含某国」— **须点名** | 没提国家时走公布站 | 检索包海外旁路 | 不进交底查新；限流即停，不重试 |
 | 读专利、给出公开号（含海外号）或 PDF 且目标是「读懂」；`/patent-read`、`/读专利` | 无 | 解读包（**优先**） | 不跑交底成文，不自动进对照表；海外号不顺带做海外检索 |
+| 看懂权一 / 速读 / 这篇保护什么 | 有公开号、PDF 或全文 | 解读包速读 | 不先配 Obsidian，不入库，不做图谱 |
+| 局部复核 / 只看这一段 / 只核这一权项 | 已有稿件或对照材料 | 对应包只做点名范围 | 不重跑无关查新、成文或全库配置 |
 | 对照表、claim chart、无效对照、FTO 初筛、侵权对照；`/patent-chart` — **须点名** | 左列须有公开号 / PDF / 权要 / `claim_features.json` / 交底 5.1；缺特征清单则派解读包 | 对照表包 | 不出法律意见 |
 | 专利地图、案例地图；`/专利地图`、`/patent-map` — **须点名** | 需已有解读入库的 vault | 专利地图包 | 不因读专利或写交底进入 |
 | 审查意见、OA、案例入库；`/oa` — **须点名** | 库薄时先引导入库 | 审查答复包 | — |
@@ -63,7 +67,7 @@ allowed-tools: Read, Write, Edit, Grep, Glob, WebSearch, Bash
 - **脚本归属**：只用当前子技能自己的 `tools/`。同一能力已有本包副本时，跑本包这一份。
 - **调度视同点名**：由案卷调度申请文件视为已点名申请文件，**仍须**有交底目录。由对照表派解读 / 检索、由布局派解读、由布局确认后派交底视为已点名该包。经「组合路由」进入的包视为已点名。
 - **子技能封面**：各 `skills/*/SKILL.md` 统一六段：用途 / 何时用 / 输入 / 步骤 / 护栏 / 产出物。细则仍 `Read` 该包 `prompts/`。根文件只做路由，不套这六段。
-- **交付末块**：各子技能交付回复末块标题统一为 **交付后请确认**；跨包口令以上表为准，交底**不得**在此节把申请、案卷、专利地图、对照表列为下一步。**例外**：交底首篇定稿后可在末块提示可做专利布局，须用户再说触发词才进入布局包。检索与专利地图可不设此节。
+- **交付末块**：完整成稿、对照表、答复草稿等需要用户接着决策时，末块可用 **交付后请确认**。挖点、只查新、速读、局部复核直接给出结果、依据和缺口即可，不套完整交付仪式。跨包口令以上表为准，交底**不得**把申请、案卷、专利地图、对照表列为下一步。**例外**：交底首篇定稿后可提示可做专利布局，须用户再说触发词才进入布局包。检索与专利地图可不设此节。
 
 ## 能力自述（用户问「你能做什么 / 还能做什么」时）
 
@@ -100,5 +104,5 @@ skills/patent-exam-policy/        # 政策简报（技能进化为旁路）
 □ 去向以「路由判定表」为准；须点名的包，用户没点名就停
 □ 一次请求涉及多个包时，先查「组合路由」
 □ 脚本只用当前子技能自己的 tools/（见「通则」）
-□ 交付回复末块标题为「交付后请确认」
+□ 完整交付需要用户决策时，末块标题为「交付后请确认」；短任务直接结束
 ```

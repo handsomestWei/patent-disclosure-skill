@@ -4,7 +4,7 @@
 
 ## 必做时机
 
-生成交底书全文之前或生成过程中执行；检索结论写入第一章 **1.1 现有技术** 及与本案的区别论述。
+完整成稿时，在生成交底书全文之前或生成过程中执行；检索结论写入第一章 **1.1 现有技术** 及与本案的区别论述。用户只查新时，写完 `查新与区别定位_*.md` 后结束，不进入成文。
 
 ## 检索渠道（有专利 MCP 走 A0 为主通道；否则公布站，再降级 WebSearch）
 
@@ -44,19 +44,7 @@
 
       命令行多传了会 **截断**（stderr `EPUB_HINT: truncated …`），不会直接 usage 失败。
 
-      **第二轮失败与 0 条分开处理**：看 stderr `CNIPA_EPUB_ERROR:` 的 `stage=` 与 `hint=`。
-
-      | stage | 含义 | 后续 |
-      |-------|------|------|
-      | `goto` | 页面打不开 | 高级查询：`hint=keep_round1`，保留第一轮，按下面保底回补 |
-      | `gate` | 页到了但检索框不出现 | 同上 |
-      | `submit` | 已提交但结果页不来 | 同上 |
-      | （退出码 0 且 `EPUB_HITS_JSON: []`） | 真的 0 条 | 减少分类号或换更短核心词后重试，再按下面保底处理 |
-
-      | 场景 | 正例 | 反例 |
-      |------|------|------|
-      | 第二轮超时 | 导航失败，保留第一轮 | 写成「检索不到」 |
-      | 检索渠道 | 公布公告站 | 需登录的专利检索及分析系统 |
+      **第二轮失败与 0 条分开处理**：看 stderr `CNIPA_EPUB_ERROR:` 的 `stage=` 与 `hint=`。失败排查、PowerShell 判读和安装步骤见 `prior_art_troubleshoot.md`。第二轮失败保留第一轮；真 0 条才换词或减分类号。
 
    4. **候选池**：两轮去重（`pub_number`）；优先同分类号。
    5. **Google Patents（可选补充）**：外网可能被墙。**至多尝试一次** WebSearch / 浏览器，查询串用 `patent_type.google_patents_websearch_query(核心词, type, class_codes)`（发明/实用含 `CPC=…/low`，外观带 LOC 号 + `type:DESIGN`）。超时、被墙、0 条 → 跳过，不阻塞 1.1。有命中可并入候选池。中国专利 URL：有国知局 `link` 则抄 `link`；A0 命中则用该条 MCP 详情页，**禁止**编造公布站 URL。
@@ -111,10 +99,7 @@
    python skills/patent-disclosure/tools/browser.py --probe
    ```
 
-   - `--probe` 的 stdout JSON：`playwright=false` 时**本会话最多一次** `pip install playwright`（或 `pip install -r requirements.txt`），再 `--probe`。
-   - `ok=true`（已有 Chrome / Edge / 自带 Chromium）→ **直接检索**。
-   - `ok=false` 且已有 Playwright 包、本机无 Chrome/Edge 时，才允许**一次** `python -m playwright install chromium`，然后再检索。
-   - 探测或启动仍失败 → 进入 **B**（WebSearch）。
+   - `--probe` 成功则直接检索。安装、浏览器缺失和探测失败的处理见 `prior_art_troubleshoot.md`。
 
    ```bash
    python skills/patent-disclosure/tools/crawl/cnipa_epub_search.py --type invention 词甲 词乙 词丙
@@ -123,14 +108,9 @@
    - **合并**：一次调用若 stderr 含 **`EPUB_MERGE:`**，以 **stdout** 上**唯一一行** **`EPUB_HITS_JSON:`** 为准（脚本已按 `pub_number` 去重）。仅当拆成多批调用时，Agent 再按 **`pub_number`**（无则 **`link`**）合并。
    - **`cnipa_epub_search.py`** 按空白拆段、**同一浏览器**内一段一查并去重（**stderr** 可出现 **`EPUB_MERGE:`**）。
    - 成功时 **stdout 仅一行** **`EPUB_HITS_JSON:`** + JSON 数组（UTF-8，含中文 `abstract`、**`ipc_codes` / `loc_codes`**）；**`EPUB_PROGRESS:`** / **`EPUB_MERGE:`** / **`EPUB_NOTE:`** / **`EPUB_HINT:`** / **`EPUB_CLASS_HINT:`** / **`BROWSER:`** / **`CNIPA_EPUB_ERROR:`** 等在 **stderr**（多为 ASCII 机读标记）。`EPUB_PROGRESS:` 标明当前卡在 `goto` / `gate` / `submit` 哪一段。
-   - **stderr ≠ 失败**：退出码 **0** 且 stdout 有 `EPUB_HITS_JSON:` 即为成功。PowerShell 把 stderr 显示为 `NativeCommandError` 或中文乱码时，仍以该行 JSON 为准。脚本已 UTF-8 输出。
-   - 解析命中时以 **stdout 该行 JSON 为准**。
+   - 解析命中时以 **stdout** 的 `EPUB_HITS_JSON:` 为准。stderr、PowerShell 红字和乱码的判读见 `prior_art_troubleshoot.md`。
    - 将召回结果中可核验的公开号、标题、详情链接写入查新笔记与 1.1（见下 **`abstract` 必用**）。A 用 JSON `link`；A0 用 MCP 详情页，**禁止**编造公布站 URL。
-   - **三种失败，分开处理**：
-     1. **导航失败**（退出码非 0，stderr 有 `CNIPA_EPUB_ERROR:` `stage=goto|gate|submit`）：看 `hint=`。`skip_epub`（通常是第一轮首页打不开）→ 才进入 **B**。`keep_round1`（通常是第二轮高级查询）→ **保留第一轮 JSON**，按 3b.4 回补。
-     2. **真 0 条**（退出码 0，`EPUB_HITS_JSON: []`）：换词 / 减分类号 / 回补。
-     3. **无 Playwright 且安装失败**：进入 **B**。探测或启动仍失败 → **B**。
-   - **降级条件**（满足才进入 **B**）：第一轮 `hint=skip_epub`、无 Playwright 且安装失败、第一轮 stdout **无** `EPUB_HITS_JSON:`、第一轮 **`EPUB_HITS_JSON` 为空数组**且无法按分类号回补、或条目经人工核对明显与主题无关。第二轮超时/导航失败单独不触发 §B。退出码为 0 且 JSON 非空时，stderr / 乱码 / NativeCommandError 仍算成功。等待上限见 `tools/crawl/cnipa_epub_wait.yaml`。
+   - 导航失败、真 0 条、安装失败和降级条件见 `prior_art_troubleshoot.md`。请求失败不等于零命中。
 
 6. **`abstract` 字段（召回条目，规定必用）**
 

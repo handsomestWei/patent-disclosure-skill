@@ -28,7 +28,7 @@ user-invocable: false
 2. 缺 `claim_features.json` 或对照专利的 `description_paragraphs.json` → **`Read` `skills/patent-reader/SKILL.md`**。对照表只要这两份文件（从属权也拆进特征行）。不写通俗笔记、不入库、不裁附图。全文按解读包第 1 步取证（有专利 MCP 时先经它取，否则 `fetch_patent_pdf.py`）。都下不来就请用户给 PDF。
 3. 用户允许补 D 且有空格 → **`Read` `skills/patent-search/SKILL.md`**，再按其 `covers_rank.md` 出旁路（有专利 MCP 且没有现成检索列表时，候选经它补搜）
 4. `prompts/fill_chart.md` 逐格填 `verification` 与 `strength`（跨列同色、书面对应说明、完整摘录）；未取得或未核标待核，不计覆盖，不据此排除 FTO 候选。摘要和链接只作入口。
-5. `python skills/patent-chart/tools/emit_chart.py --json <payload.json> --into <INTAKE_DIR>`（默认请求一次 GitHub 写 star 数；离线加 `--offline`）
+5. `python skills/patent-chart/tools/emit_chart.py --json <payload.json> --into <INTAKE_DIR> --offline`（默认不请求 GitHub；用户要写入仓库星数时再去掉 `--offline`）
 6. 交付末块 **`Read` `prompts/delivery_confirm.md`**
 
 ## 护栏

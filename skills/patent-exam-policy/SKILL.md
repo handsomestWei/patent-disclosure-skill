@@ -23,7 +23,7 @@ user-invocable: false
 1. **`Read`** `prompts/guardrails.md` → `intake.md`
 2. **`python skills/patent-exam-policy/tools/fetch_sources.py`**（默认 24 个月基线；写出 `outputs/exam-policy/snapshots/FETCH-*.json`）
 3. **`Read`** `prompts/research.md`（对照快照补开正文、实用新型/外观/实施细则、相对上次增量）
-4. **`Read`** `prompts/emit_backlog.md` → 写 `POLICY-*.json`（`meta.snapshot` 指向本次本地 FETCH）→ `emit_policy_html.py --offline --check` → `emit_policy_html.py`（主交付）与 `emit_policy_md.py`（沉淀用）
+4. **`Read`** `prompts/emit_backlog.md` → 写 `POLICY-*.json`（`meta.snapshot` 指向本次本地 FETCH）→ `emit_policy_html.py --offline --check` → `emit_policy_html.py --offline`（主交付）与 `emit_policy_md.py`（沉淀用）
 5. **仅当**用户明确要求改交底技能 → **`Read`** `prompts/apply_after_confirm.md`
 
 ## 护栏

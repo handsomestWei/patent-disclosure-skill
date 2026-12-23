@@ -114,6 +114,68 @@ class ValidateTests(unittest.TestCase):
         errors = validate_playbook(playbook, profile)
         self.assertTrue(any("过长" in item for item in errors))
 
+    def test_playbook_rejects_sample_sentence_and_param(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            application = root / "application.md"
+            _write(
+                application,
+                "1. 一种纠偏方法，其特征在于，仅当距离和变化率同时超过阈值时反向调节。\n"
+                "实施例中距离阈值为 4 mm。\n",
+            )
+            directory = init_profile(
+                profile_id="acme-inv",
+                patent_type="invention",
+                ownership="own",
+                tracks=["strategy"],
+                root=root / "out",
+            )
+            profile = _profile(
+                inputs=[{"role": "application", "path": application.as_posix()}],
+                evidence={
+                    "has_disclosure": False,
+                    "has_application": True,
+                    "has_publication": False,
+                    "publication_pair": False,
+                    "has_family": False,
+                },
+                strategy={"enabled": True, "strength": "weak", "status": "draft", "callable": True},
+            )
+            (directory / "profile.yaml").write_text(
+                yaml.safe_dump(profile, allow_unicode=True, sort_keys=False),
+                encoding="utf-8",
+            )
+            _write(directory / "策略观察.md", "观察：独权卡住双条件。\n")
+            playbook = empty_playbook(profile)
+            playbook["status"] = "draft"
+            playbook["strength"] = "weak"
+            playbook["must_not_copy"] = ["样本事实", "样本参数", "样本部件"]
+            playbook["apply"] = {
+                "when_writing_disclosure": "本案事实只来自当前交底。",
+                "when_writing_claims": "独权只收必要特征。",
+                "when_writing_spec": "先写够独权支持。",
+            }
+            playbook["apply"]["when_writing_claims"] = "仅当距离和变化率同时超过阈值时反向调节"
+            (directory / "playbook.yaml").write_text(
+                yaml.safe_dump(playbook, allow_unicode=True, sort_keys=False),
+                encoding="utf-8",
+            )
+            errors = validate_dir(directory)
+            self.assertTrue(any("样本原句或参数" in item for item in errors))
+            playbook["apply"]["when_writing_claims"] = "阈值取 4 mm。"
+            (directory / "playbook.yaml").write_text(
+                yaml.safe_dump(playbook, allow_unicode=True, sort_keys=False),
+                encoding="utf-8",
+            )
+            errors = validate_dir(directory)
+            self.assertTrue(any("样本原句或参数" in item for item in errors))
+            playbook["apply"]["when_writing_claims"] = "独权只收必要特征。"
+            (directory / "playbook.yaml").write_text(
+                yaml.safe_dump(playbook, allow_unicode=True, sort_keys=False),
+                encoding="utf-8",
+            )
+            self.assertEqual(validate_dir(directory), [])
+
     def test_layout_needs_family(self) -> None:
         profile = _profile()
         playbook = empty_playbook(profile)

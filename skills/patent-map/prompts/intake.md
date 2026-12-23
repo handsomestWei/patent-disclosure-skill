@@ -1,6 +1,6 @@
 # 专利地图 · 录入
 
-执行前须先 **`Read`** `prompts/guardrails.md`。
+只启动本地地图时不必先读完全部取数口径。涉及数据口径、缺失项或重建索引时，再读 `prompts/guardrails.md`。
 
 ## 何时进入
 

@@ -27,7 +27,7 @@
 | `layout` | 周边布局 | 没有 `has_family: true` 时 `enabled: false`，`pattern` 留空 |
 | `apply` | 三步各一句 | 写「本案事实只来自当前交底；本档只约束切法」以及上表对应的禁止项 |
 
-`apply` 每句不超过 400 字。`claims` / `spec` / `disclosure` 里的字符串不超过 80 字，防止把样本句子抄进来。
+`apply` 每句不超过 400 字。`claims` / `spec` / `disclosure` 里的字符串不超过 80 字。80 字只是篇幅约束，不能证明未抄样本。`validate_distill.py` 还会查权要原句、专有参数和样本片段是否进入档案；通用技术名词和本案已有参数不因此误报。
 
 `status` 与 `profile.strategy.status` 相同。先保持 `draft`，等用户在交付里确认后才可改为 `confirmed`，并同时把 `samples_confirmed` 设为 `true`。`strength` 与 `profile.strategy.strength` 相同，按 `intake.md` 的表，不要改成更强。
 

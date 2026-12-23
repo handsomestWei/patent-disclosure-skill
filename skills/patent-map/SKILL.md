@@ -20,8 +20,8 @@ user-invocable: false
 
 ## 步骤
 
-1. **`Read`** `prompts/guardrails.md` → `intake.md`
-2. 确认库路径
+1. 只启动本地地图时，读 `prompts/intake.md` 并确认库路径即可
+2. 涉及数据口径、缺失项或重建索引时，再读 `prompts/guardrails.md`
 3. 启动：
 
 ```bash

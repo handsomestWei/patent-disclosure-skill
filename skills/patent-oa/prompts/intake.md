@@ -17,12 +17,7 @@
 
 面向用户的每次完整回答末块为 **`## 交付后请确认`**，按 **`soft_nudge.md`** 检查库厚度（默认历史案少于 3 篇则写入「案例入库」）。正在入库的这一轮不要再提示。
 
-## 首次必问（向量 · 对话交互）
+## 向量配置（默认跳过）
 
-若 `user_confirmed: false`（`config.py status`）：
-
-1. **`Read`** `configure_embedding.md`  
-2. 按脚本问答（可跳过；可预设；可自定义 URL/模型/Key）  
-3. 写配置 + secrets 后看 `selftest`；失败则请用户改参重试，仍可继续标签流程  
-
-已确认则可跳过；用户中途要求开向量时再走 `configure_embedding.md`。
+普通答复不询问向量。未配置或 `user_confirmed: false` 时直接标签检索。  
+仅当用户点名配置 / 开启向量时，再 **`Read`** `configure_embedding.md`。已确认则可按已有配置检索。
