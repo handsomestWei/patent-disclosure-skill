@@ -17,6 +17,7 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 from md_to_docx import convert_md_to_docx
+from check_claim_support import check_claim_support
 from stdio_utf8 import ensure_utf8_stdio
 
 DEFAULT_STEMS = ("权利要求书", "说明书", "说明书摘要", "说明书附图")
@@ -54,7 +55,15 @@ def _warn_bare_paren_latex(md_path: Path, text: str) -> int:
 
 def emit_one(md_path: Path, prefer_omml: bool = True) -> Path:
     out = md_path.with_suffix(".docx")
-    text = md_path.read_text(encoding="utf-8")
+    text = md_path.read_text(encoding="utf-8-sig")
+    if md_path.name == "权利要求书.md":
+        # 直接运行导出或校验后又改稿，都要对即将写入的文本重新核对。
+        review = check_claim_support(md_path.parent, text)
+        errors = [f for f in review.findings if f.level == "ERROR"]
+        if errors:
+            for error in errors:
+                print(f"{error.code} 权{error.claim or '整体'}：{error.message}", file=sys.stderr)
+            raise ValueError("claim_support 权要溯源未通过，未写出本版 Word；已有同名文件不可视为本版")
     n = _warn_bare_paren_latex(md_path, text)
     if n:
         raise LatexDelimError(md_path, n)

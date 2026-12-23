@@ -24,7 +24,7 @@ PALETTE: list[dict[str, str]] = [
 _CJK = r"[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]"
 _CJK_PUNCT = r"[，。、；：！？,.．]"
 
-STRENGTH_ZH = {"强": "很强", "中": "中等", "弱": "偏弱", "无": "未见"}
+STRENGTH_ZH = {"强": "很强", "中": "中等", "弱": "偏弱", "无": "无对应", "待核": "待核"}
 SKIP_CHARS = set("的和或及与在将把被所述一种该其并或，。、；：,. ;:()（）[]【】")
 
 
@@ -40,8 +40,8 @@ def palette_index(hid: str) -> int:
     return 0
 
 
-def strength_label(token: str) -> str:
-    return STRENGTH_ZH.get(token or "无", "未见")
+def strength_label(token: str | None) -> str:
+    return STRENGTH_ZH.get(token or "", "待核")
 
 
 def tidy_cjk_wrap(text: str) -> str:

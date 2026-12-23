@@ -6,6 +6,14 @@ import re
 from .text_vocab import DEP_PATTERNS, INDEPENDENT_CLAIM_STARTS
 
 
+def before_description_heading(text: str) -> str:
+    """在独占一行的说明书标题前截断；短权项、旧版抽取结果也适用。"""
+    return re.split(
+        r"(?im)^[ \t]*(?:说[ \t]*明[ \t]*书|技术领域|(?:DETAILED )?DESCRIPTION)[ \t:：]*\r?$",
+        text, maxsplit=1,
+    )[0]
+
+
 def guess_independent(claim_text: str) -> bool:
     body = re.sub(r"^\s*\d+\s*[.\．、]\s*", "", claim_text.strip())
     if body.lower().startswith(tuple(s.lower() for s in INDEPENDENT_CLAIM_STARTS)):

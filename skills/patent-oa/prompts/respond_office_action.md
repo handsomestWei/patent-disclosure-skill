@@ -105,7 +105,7 @@ python skills/patent-oa/tools/search_cases.py --pdf path/to/office_action.pdf \
 
 1. 对照表与草稿写进**同一会话目录** `outputs/oa/{案件}/{会话}/`。  
 2. 导出用本包副本 `write_intake.py`、`emit_chart.py`（同目录还有 `highlights.py` 与 `html/` 模板）。改对照包时覆盖本包同名文件。  
-3. 三件套已在通知书或本申请里：直接写入 intake。  
+3. 一次提取通知书和本申请已有的三件套，只问影响分析的缺项。通知书里的 D 号和审查员引述不能代替对比文件原文。
 4. 写入 intake 并导出：
 
 ```bash
@@ -114,7 +114,11 @@ python skills/patent-oa/tools/emit_chart.py --json {OA会话目录}/_payload.jso
 ```
 
 5. payload：`scene` 固定 `oa`；`rejections` 每条含 `item`（如第1条）、`statute`、`feature_ids`、`column_ids`、`examiner_view`（摘审查员原意）。html 自动加「驳回映射」页签。  
-6. 对照表、`Fk`、覆盖强弱只留在 html。意见陈述草稿和 Word 不写这些。对话摘要只给 html 路径。
+6. D 列写 `pub_number`（含版本尾码）和 `path`（同号 `description_paragraphs.json` 或所在目录）。逐格填 `verification` 和 `strength`：
+   - `未取得`、`未核` → `待核`；缺格、只有摘要/链接或定位无法验证时保留待核。例：`{"feature_id":"F1","column_id":"D1","verification":"未取得","strength":"待核"}`。
+   - `已核` → `强/中/弱`，附原句 `quote` 和主段 `desc_para`（如 `0021`）或 `cite`（如 `说明书 [0021]`）。导出核对本地公开号版本、段号和摘录；旧格式 `摘录相符` 仅指文字匹配。权项、图位须回原件核查并注明编号。
+   - `核过未见`、`明确不同` → `无`，附具体定位和 `analysis`，说明核对范围或差异；明确不同时附相反限定的原句。不得将未核当成未披露或答复依据。
+7. 对照表、`Fk`、覆盖强弱留在 HTML 与机读底稿 `chart.json`。意见陈述草稿和 Word 不写这些。对话摘要只给 HTML 路径。
 
 ### 5. 事后摘要（简短，不挡流程）
 

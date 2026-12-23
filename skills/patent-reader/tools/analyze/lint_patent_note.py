@@ -75,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
         "--claim-features",
         default=None,
         type=optional_path,
-        help="独权特征清单 JSON；提供则核对第四节出现全部 feature_id",
+        help="独权特征清单 JSON；核对同一文献的权项原文、引用段号及第四节特征编号",
     )
     ap.add_argument("--output", default=None, type=optional_path)
     args = ap.parse_args(argv)
@@ -146,20 +146,29 @@ def main(argv: list[str] | None = None) -> int:
             warnings.append("section3_mermaid_and_table_redundant")
 
     feat_path = args.claim_features
+    feature_verification = None
     if feat_path is None:
         parent = args.claim_tree.parent
         cand = parent / "claim_features.json"
         if cand.is_file():
             feat_path = cand
-    if feat_path and feat_path.is_file():
+    if feat_path:
         try:
-            from analyze.claim_features import normalize_claim_features
+            from analyze.claim_features import validate_claim_features_file
         except ImportError:
-            from tools.patent_reader.analyze.claim_features import (
-                normalize_claim_features,
-            )
+            from tools.patent_reader.analyze.claim_features import validate_claim_features_file
 
-        feat_data = normalize_claim_features(load_json(feat_path))
+        try:
+            report = validate_claim_features_file(feat_path, workdir=args.manifest.parent, manifest=manifest)
+        except (ValueError, OSError) as exc:
+            issues.append(f"claim_features_unverified:{exc}")
+            feature_verification = "failed"
+            feat_data = {}
+        else:
+            issues.extend(f"claim_features:{i}" for i in report["issues"])
+            warnings.extend(f"claim_features:{w}" for w in report["warnings"])
+            feature_verification = report["verification"]
+            feat_data = report["data"]
         sec4 = re.search(r"##\s*四、独立权利要求精读[\s\S]*?(?=##\s*五、)", note)
         body4 = sec4.group(0) if sec4 else ""
         for feat in feat_data.get("features") or []:
@@ -239,6 +248,8 @@ def main(argv: list[str] | None = None) -> int:
         "warnings": warnings,
         "evidence_scope": scope,
     }
+    if feature_verification:
+        result["claim_features_verification"] = feature_verification
 
     if args.output:
         args.output.write_text(

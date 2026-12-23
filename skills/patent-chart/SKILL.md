@@ -16,7 +16,7 @@ user-invocable: false
 
 ## 输入
 
-左列须有公开号 / PDF / 权要 / `claim_features.json` / 交底 5.1。材料在对话里收集（`prompts/intake.md` 先 `--alloc`）；三件套不齐只提问。不够就提问，收齐并 `INTAKE_OK:1` 后才分析、才写 `intake.json`。
+左列须有公开号 / PDF / 权要 / `claim_features.json` / 交底 5.1。按 `prompts/intake.md` 先 `--alloc`，一次提取已有场景和左右列，只追问影响分析的缺项。收齐并写入 `intake.json`，`INTAKE_OK:1` 后才分析。
 
 ## 步骤
 
@@ -27,7 +27,7 @@ user-invocable: false
 1. `prompts/guardrails.md` → `intake.md`（先 `--alloc`；三件套不齐只提问。收齐并 `INTAKE_OK:1` 后才分析）
 2. 缺 `claim_features.json` 或对照专利的 `description_paragraphs.json` → **`Read` `skills/patent-reader/SKILL.md`**。对照表只要这两份文件（从属权也拆进特征行）。不写通俗笔记、不入库、不裁附图。全文按解读包第 1 步取证（有专利 MCP 时先经它取，否则 `fetch_patent_pdf.py`）。都下不来就请用户给 PDF。
 3. 用户允许补 D 且有空格 → **`Read` `skills/patent-search/SKILL.md`**，再按其 `covers_rank.md` 出旁路（有专利 MCP 且没有现成检索列表时，候选经它补搜）
-4. `prompts/fill_chart.md` 填格（跨列同色、书面对应说明、完整摘录）
+4. `prompts/fill_chart.md` 逐格填 `verification` 与 `strength`（跨列同色、书面对应说明、完整摘录）；未取得或未核标待核，不计覆盖，不据此排除 FTO 候选。摘要和链接只作入口。
 5. `python skills/patent-chart/tools/emit_chart.py --json <payload.json> --into <INTAKE_DIR>`（默认请求一次 GitHub 写 star 数；离线加 `--offline`）
 6. 交付末块 **`Read` `prompts/delivery_confirm.md`**
 

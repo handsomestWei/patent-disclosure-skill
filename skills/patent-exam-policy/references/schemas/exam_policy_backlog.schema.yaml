@@ -6,17 +6,20 @@ HTML 由 `tools/emit_policy_html.py` 生成；Markdown 由 `tools/emit_policy_md
 ```yaml
 $schema: exam_policy_backlog
 version: 5
-id: POLICY-YYYYMMDD-HHMM
-generated_at: ""                 # YYYY-MM-DD HH:MM +08:00
-brief_date: ""                   # YYYY-MM-DD
-window_start: ""
-window_end: ""
-time_window: ""
-scope: all                       # tools | subject_matter | procedure | utility_model | design | all
-status: briefing                 # briefing | draft_pending_confirm | partially_applied | applied | shelved
-previous_id: ""                  # 上一份 POLICY-* 或空
-draft_path: ""                   # 对照的交底定稿路径，可空
-application_draft_path: ""       # 对照的申请产出目录，可空
+meta:
+  id: POLICY-YYYYMMDD-HHMM
+  generated_at: ""                 # YYYY-MM-DD HH:MM +08:00
+  brief_date: ""                   # YYYY-MM-DD
+  snapshot: "snapshots/FETCH-YYYYMMDD-HHMM.json"  # 相对 POLICY 文件；也可由 CLI --snapshot 指定
+  # snapshot_sha256 由脚本写入，复核时不得与快照内容冲突
+  window_start: ""
+  window_end: ""
+  time_window: ""
+  scope: all                       # tools | subject_matter | procedure | utility_model | design | all
+  status: briefing                 # briefing | draft_pending_confirm | partially_applied | applied | shelved
+  previous_id: ""                  # 上一份 POLICY-* 或空
+  draft_path: ""                   # 对照的交底定稿路径，可空
+  application_draft_path: ""       # 对照的申请产出目录，可空
 sources:
   - id: S1
     track: 审查工具               # 审查工具 | 申请客体 | 程序通识 | 实用新型 | 外观设计
@@ -31,14 +34,18 @@ sources:
     source_url: "https://"
     instrument: ""
     section: ""
-    excerpt: ""
-    fetch_status: listed         # verified | listed | attach | failed
-    fetched_at: ""
+    excerpt: ""                  # 对应 document.body_text 内连续原句；旧快照只核 excerpt
+    fetch_status: listed         # verified | unverified | listed | attach | failed
+    fetched_at: ""               # verified 留空时取 FETCH.fetched_at
+    # snapshot_seed 由脚本按已核正文回填，不接受自报的核验结果
 calendar:
   - id: C1
     instrument: ""               # 局令 / 法律 / 细则名称
+    signed_on: ""                # 署名，不等于挂网
     published_on: ""             # YYYY-MM-DD
     effective_on: ""             # YYYY-MM-DD
+    status: ""                   # 现行有效 | 尚未生效 | 已被修改 | 已废止
+    source_ids: [S1]             # 包含主链接对应的信源
     already_effective: false     # 相对简报日
     hard_requirement_for_disclosure: false  # 未施行必须为 false
     source_url: "https://"
@@ -74,7 +81,7 @@ rejects:
 
 ## 硬性规则
 
-- `sources[].source_url` 必须为可打开的绝对 URL。  
+- `sources[].source_url` 必须为 HTTPS 绝对 URL。`verified` 必须对上本地 FETCH 中唯一成功正文的 `final_url`、层级、引文和日期。须有挂网日或施行日；挂网日只比 `published_on`，施行日和署名日须有同一原文的相应表述。仅见列表、未抓、快照缺失或不符，不能标成已核。离线示例见 `tools/README.md`。
 - 默认 `status: briefing`：只落盘简报，禁止改技能正文（含申请包）。  
 - `impacts[].topic` 须能在 `topic_prompt_map.md` **交底表**找到，否则标仅背景、不要编 E*。  
 - `application_impacts` 必有结构：无单独申请书式影响时简报写一行说明，不要省略第 4 节。  

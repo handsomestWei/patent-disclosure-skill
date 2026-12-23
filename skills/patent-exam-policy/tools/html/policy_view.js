@@ -15,8 +15,8 @@ const DAY = 86400000;
 const TRACKS = ['审查工具', '申请客体', '程序通识', '实用新型', '外观设计'];
 const TK = { '审查工具': 'tool', '申请客体': 'subj', '程序通识': 'proc', '实用新型': 'um', '外观设计': 'design' };
 const AFFECTS = ['交底', '申请', '解读', '答复', '仅背景'];
-const FETCH = { verified: ['已核原文', 'ok'], listed: ['仅列表', 'muted'], attach: ['附件待抽取', 'pend'], failed: ['抓取失败', 'bad'] };
-const STK = { 现行有效: 'ok', 已被修改: 'warn', 部分失效: 'warn', 尚未生效: 'pend', 已废止: 'bad', 失效: 'bad', 未收录: 'none' };
+const FETCH = { verified: ['已核原文', 'ok'], unverified: ['未核原文', 'pend'], listed: ['仅列表', 'muted'], attach: ['附件待抽取', 'pend'], failed: ['抓取失败', 'bad'] };
+const STK = { 现行有效: 'ok', 已被修改: 'warn', 部分失效: 'warn', 尚未生效: 'pend', 已废止: 'bad', 失效: 'bad', 未收录: 'none', 待核: 'warn' };
 const RES_ZH = { pass: '通过', warn: '待改', fail: '不过', info: '提示' };
 const VIEWS = [
   { id: 'overview', name: '概览' },
@@ -78,9 +78,11 @@ const S = {
 const dnum = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : NaN; };
 const daysBetween = (a, b) => Math.round((dnum(b) - dnum(a)) / DAY);
 const today = () => (S.whatif && S.whatifDate ? S.whatifDate : TODAY);
-const effState = s => (s.effective_on ? (s.effective_on <= today() ? '已施行' : '未施行') : '无施行日');
+const verified = s => s.fetch_status === 'verified' && !!s.snapshot_seed;
+const effState = s => !s.effective_on ? '无施行日' : !verified(s) ? '待核' : s.effective_on <= today() ? '已施行' : '未施行';
 
 function calStatus(c) {
+  if (!c.snapshot_seed || !c.effective_on) return '待核';
   if (c.status === '已废止') return '已废止';
   if (c.effective_on && c.effective_on > today()) return '尚未生效';
   if (c.status === '尚未生效') return '现行有效';
@@ -88,6 +90,7 @@ function calStatus(c) {
 }
 
 function calDayText(x) {
+  if (x.st === '待核') return '待核';
   if (!isFinite(x.days)) return '';
   if (x.st === '尚未生效') return '还有 ' + x.days + ' 天';
   if (x.st === '已废止') return '已废止';
@@ -109,7 +112,7 @@ function gate(e) {
   if (!strong.length) return { k: 'bonly', zh: '仅 B 源', why: '发布会、答问、典型案例不得单独支撑改技能' };
   const inforce = strong.filter(s => !s.effective_on || s.effective_on <= today());
   if (!inforce.length) return { k: 'pending', zh: '信源未施行', why: '已公布未施行的规则不得写成当前硬性要求' };
-  if (!inforce.some(s => s.fetch_status === 'verified')) return { k: 'attach', zh: '信源未核原文', why: '正文在附件里，须先抽取并核对原文' };
+  if (!inforce.some(verified)) return { k: 'attach', zh: '信源未核原文', why: '须先对照本地快照核对正文和日期' };
   return { k: 'ok', zh: '可采纳', why: '' };
 }
 
@@ -154,7 +157,7 @@ const tag = (cls, text) => `<span class="tag ${cls}">${esc(text)}</span>`;
 const trackTag = tr => tag('k k-' + TK[tr], tr);
 const stTag = (status, hollow) => `<span class="tag st f-${STK[status] || 'none'}${hollow ? ' hollow' : ''}">${esc(status)}</span>`;
 const deltaTag = d => ({ 新出现: '<span class="badge-d new">新出现</span>', 仍有效: '<span class="badge-d keep">仍有效</span>', 已废止: '<span class="badge-d gone">已废止</span>' }[d] || tag('out', String(d)));
-const FETCH_OF = s => (s.demo ? ['虚构示意', 'none'] : (FETCH[s.fetch_status] || FETCH.listed));
+const FETCH_OF = s => s.demo ? ['虚构示意', 'none'] : s.fetch_status === 'verified' && !verified(s) ? FETCH.unverified : (FETCH[s.fetch_status] || FETCH.unverified);
 const fetchTag = s => { const f = FETCH_OF(s); return `<span class="fs ${f[1]}">${f[0]}</span>`; };
 const srcPills = ids => arr(ids).map(id => idBtn('s', id, get('s', id) ? `${id} · ${get('s', id).layer} 层 · ${get('s', id).claim}` : id)).join('') || '<span class="muted">—</span>';
 const shortPath = p => String(p).replace(/^skills\/patent-disclosure\//, '').replace(/^skills\/patent-application\//, '申请包/');
@@ -292,8 +295,8 @@ function renderWhatifBar() {
   bar.hidden = false;
   const d = today();
   let changed = 0;
-  D.calendar.forEach(c => { if (c.effective_on && (c.effective_on <= TODAY) !== (c.effective_on <= d)) changed++; });
-  const sum = d === TODAY ? '与简报日相比没有变化。' : d > TODAY ? `另有 <b>${changed}</b> 项届时已施行，可作为当前硬性要求。` : `<b>${changed}</b> 项当时尚未施行，不得写成硬性要求。`;
+  D.calendar.forEach(c => { if (c.snapshot_seed && c.effective_on && (c.effective_on <= TODAY) !== (c.effective_on <= d)) changed++; });
+  const sum = d === TODAY ? '与简报日相比没有变化。' : d > TODAY ? `另有 <b>${changed}</b> 项届时到达施行日，适用性仍须复核。` : `<b>${changed}</b> 项当时尚未施行，不得写成硬性要求。`;
   bar.innerHTML = `<label>假设简报日为 <input id="wf-date" type="date" min="${esc(M.window_start || '2024-01-01')}" max="2028-12-31" value="${esc(d)}"></label><span class="grow">${I.target} 推演：在这一天写交底，哪些规则已经生效。<span class="sum">${sum}</span></span><button class="btn sm" data-act="whatif-off">退出推演</button>`;
 }
 
@@ -471,12 +474,18 @@ function viewSources() {
 
 /* ---------- 施行日历 ---------- */
 
+function hardLabel(c, st) {
+  if (st === '待核') return '<span class="f-warn">待核</span>';
+  if (st === '尚未生效') return '<span class="f-warn">否 · 尚未施行</span>';
+  return st === '现行有效' && c.hard_requirement_for_disclosure === true ? '<span class="f-ok">是</span>' : '—';
+}
+
 function viewCalendar() {
   const list = D.calendar.map(c => ({ c, st: calStatus(c), days: c.effective_on ? daysBetween(today(), c.effective_on) : NaN })).sort((a, b) => (a.c.effective_on || '').localeCompare(b.c.effective_on || ''));
-  const shown = list.filter(x => !S.eff.size || S.eff.has(x.st === '尚未生效' ? '未施行' : '已施行'));
+  const shown = list.filter(x => !S.eff.size || (x.st !== '待核' && S.eff.has(x.st === '尚未生效' ? '未施行' : '已施行')));
   const rows = shown.map(x => {
     const c = x.c, k = STK[x.st] || 'none';
-    const hard = x.st === '已废止' ? '<span class="muted">—</span>' : x.st === '尚未生效' ? `<span class="res warn">${I.warn}否 · 尚未施行</span>` : '<span class="res pass">' + I.check + '可作当前要求</span>';
+    const hard = hardLabel(c, x.st);
     const sub = [arr(c.supersedes).length ? '替代 ' + esc(c.supersedes.join('、')) : '', c.applies_to ? esc(c.applies_to) : ''].filter(Boolean).map(t => `<div>${t}</div>`).join('');
     return `<tr class="row f-${k}${isSel('c', c.id)}" data-open="c|${esc(c.id)}" data-row="c|${esc(c.id)}">
         <td class="st">${idLine('c', c.id, `<b>${esc(c.instrument)}</b>${demoTag(c)}<div class="muted">${esc(c.kind || '')}</div>`)}</td>
@@ -633,7 +642,7 @@ function depTree(s) {
 }
 
 function citationText(s) {
-  return `[${s.id}] ${s.source_title}. 国家知识产权局, ${s.signed_on || s.published_on || ''}. ${s.source_url}`;
+  return `[${s.id} · ${FETCH_OF(s)[0]}] ${s.source_title}. 挂网 ${s.published_on || '未知'}. ${s.source_url}`;
 }
 
 function drawerSource(s) {
@@ -643,9 +652,10 @@ function drawerSource(s) {
     ['层', s.layer === 'A' ? '<b>A 层</b>　局令、法律、细则、指南正文、官网公告；可进主表' : s.layer === 'B' ? '<b>B 层</b>　发布会、答问、典型案例、司法解释；不得单独支撑 E*' : '<b>另议</b>　只记，不写成全国硬性要求'],
     ['证据等级', esc(s.evidence_level || '—')], ['轨道', esc(s.track)], ['增量', esc(s.delta)], ['影响面', esc(arr(s.affects).join('、'))],
     ['文件', esc(s.instrument || '—')], ['章节', esc(s.section || '—')],
-    ['署名日', esc(s.signed_on || '—')], ['挂网日', esc(s.published_on || '—')], ['施行日', s.effective_on ? `${esc(s.effective_on)}　${stTag(effState(s) === '已施行' ? '现行有效' : '尚未生效')}` : '—']
+    ['署名日', esc(s.signed_on || '—')], ['挂网日', esc(s.published_on || '—')], ['施行日', s.effective_on ? `${esc(s.effective_on)}　${stTag(verified(s) ? (effState(s) === '已施行' ? '现行有效' : '尚未生效') : '待核')}` : '—'],
+    ['原文快照', verified(s) ? esc([M.snapshot, s.snapshot_seed].filter(Boolean).join(' · ')) : '—']
   ]))
-    + sec('原文摘录', `<div class="box quote s f-${s.fetch_status === 'verified' ? 'ok' : s.demo ? 'none' : 'warn'}">${esc(s.excerpt)}</div><div class="sub-line">${fetchTag(s)}<span>抓取于 ${esc(s.fetched_at)}</span>${s.attachment ? `<span>${esc(s.attachment)}</span>` : ''}${demoTag(s)}</div>`)
+    + sec('原文摘录', `<div class="box quote s f-${verified(s) ? 'ok' : s.demo ? 'none' : 'warn'}">${esc(s.excerpt)}</div><div class="sub-line">${fetchTag(s)}${s.fetched_at ? `<span>抓取于 ${esc(s.fetched_at)}</span>` : ''}${s.attachment ? `<span>${esc(s.attachment)}</span>` : ''}${demoTag(s)}</div>`)
     + (s.pending ? sec('待核', `<div class="callout">${I.warn}<div>${esc(s.pending)}</div></div>`) : '')
     + (s.case ? sec('案例卡', kv([['专利号', esc(s.case.patent_no)], ['专利权人', esc(s.case.owner)], ['请求人', esc(s.case.requester)], ['审查决定', esc(s.case.decision)], ['结果', esc(s.case.outcome)], ['争议焦点', esc(s.case.focus)]]) + `<div class="callout" style="margin-top:8px">${I.warn}<div>案例阐释标准，不能代替指南条文；司法与案例口径默认进另议。</div></div>`) : '')
     + sec('影响链', depTree(s))
@@ -660,7 +670,7 @@ function drawerCal(c) {
     ['文件', `<b>${esc(c.instrument)}</b>${demoTag(c)}`], ['种类', esc(c.kind || '—')], ['署名日', esc(c.signed_on || '—')], ['挂网日', esc(c.published_on || '—')],
     ['施行日', `${esc(c.effective_on)}　${stTag(st)}`],
     ['距今', isNaN(days) ? '—' : days > 0 ? `还有 ${days} 天` : `已过去 ${-days} 天`],
-    ['当前硬性要求', st === '已废止' ? '—' : st === '尚未生效' ? '<span class="f-warn">否 · 尚未施行，只能入日历</span>' : '<span class="f-ok">是</span>'],
+    ['当前硬性要求', hardLabel(c, st)],
     ['替代', esc(arr(c.supersedes).join('；') || '—')], ['适用范围 / 过渡', esc(c.applies_to || '—')], ['备注', esc(c.note || '—')]
   ]))
     + dateBox(c)

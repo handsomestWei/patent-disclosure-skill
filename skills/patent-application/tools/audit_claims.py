@@ -36,7 +36,11 @@ REFERENCE = re.compile(
 _RANGE_ITEM = re.compile(r"(\d+)(?:\s*[-–—~～至到]\s*(?:权利要求\s*)?(\d+))?")
 _MAX_RANGE_SPAN = 500
 TERM_INTRO = re.compile(r"(?:所述|该)([\u4e00-\u9fffA-Za-z][\u4e00-\u9fffA-Za-z0-9_-]{1,20})")
-PLACEHOLDER = re.compile(r"\[(?:TO CONFIRM|待确认)[^\]]*\]", re.IGNORECASE)
+PLACEHOLDER = re.compile(
+    r"[\[【［（({<]\s*(?:TO[\s_-]*CONFIRM|TBD\b|TODO\b|待(?:确认|补充|填写|核实|核对|定))"
+    r"[^\]】］）)}>]*[\]】］）)}>]",
+    re.IGNORECASE,
+)
 INDEPENDENT_OPEN = re.compile(r"^一种.{0,60}(方法|系统|装置|设备)")
 PROMO = promo_pattern()
 
@@ -89,6 +93,10 @@ def audit(text: str) -> list[Finding]:
     findings: list[Finding] = []
     if not claims:
         return [Finding("ERROR", None, "NO_CLAIMS", "未识别到以“1.”形式起始的权利要求。")]
+
+    first = CLAIM_START.search(text)
+    if first and PLACEHOLDER.search(text[:first.start()]):
+        findings.append(Finding("ERROR", None, "PLACEHOLDER", "权项前仍含待确认标记。"))
 
     numbers = [number for number, _ in claims]
     known_numbers = set(numbers)

@@ -105,7 +105,7 @@ python skills/patent-reader/tools/patent_type.py --pub <公开号>
 
 失败时按报错处理，不要编造 PDF 直链：「未收录」（新公开专利尚未上 Google）或「连不上」（检查网络后重试一次）→ 请用户提供 PDF。报「限流（HTTP 503 / 429）」时不重试，直接请用户提供 PDF 或稍后再试。全文只走 Google Patents，正常 3 秒内完成；不要改走国知局下全文。
 
-**对照表派工**：取证成功后只跑 `extract_patent_text.py`（海外公开号用 `fetch_gp_fulltext.py` 的产出，不再 extract），校对权要树，写出 `claim_features.json`（含从权）和 `description_paragraphs.json`，把路径交回对照表。不写通俗笔记，不入库，不裁附图，不写技术功效。海外件特征行 `text` 保留英文原句，`plain` 写中文。
+**对照表派工**：取证成功后只跑 `extract_patent_text.py`（海外公开号用 `fetch_gp_fulltext.py` 的产出，不再 extract），校对权要树，写出 `claim_features.json`（含从权）和 `description_paragraphs.json`，**按第 1.62 步核验后**把路径与未核项交回对照表。不写通俗笔记，不入库，不裁附图，不写技术功效。海外件特征行 `text` 保留英文原句，`plain` 写中文。
 
 **布局派工**：取证与特征行同对照表派工（含从权）。随后写出通俗笔记，把 `claim_features.json` 与笔记路径交回布局包。不入库，不做图谱，不裁附图，不写技术功效进地图。海外件特征行口径同对照表。
 
@@ -229,7 +229,7 @@ python skills/patent-reader/tools/analyze/validate_claim_tree.py \
 
 ### 第 1.62 步：`claim_features.json`（Agent 主路径 · 独权特征行）
 
-在**已校对**的 `claim_tree.json` 上，把每项**独立权利要求**拆成稳定技术特征行，供对照表当左列，也供第四节 / 第六节表。
+按已校对的权号，从 `raw_sections.jsonl` 中 `kind=claim` 的正文或 `synthesis_bundle.json` 的 `claims` 拆出稳定技术特征行，供对照表当左列，也供第四节 / 第六节表。**只取同一文献同一版本**，`pub_number` 保留完整种类码（如 A、B、B2）。`text_preview` 只截取前 200 字，不是完整权项。只有标题、摘要或预览时标「权项原文未核」，不要据此补写权项或断言某限定不存在。
 
 写入 `outputs/patent_reader/${RUN}/claim_features.json`：
 
@@ -251,7 +251,7 @@ python skills/patent-reader/tools/analyze/validate_claim_tree.py \
 }
 ```
 
-- `text` 必须是权要**原文短语**，禁止意译、禁止合并两条限定。
+- `text` 必须是该权号下连续的**原文短语**，禁止意译、合并两条限定或借用其他权项。海外机翻件区分 `text` 译文与 `text_original` 原文，注明实际引用语种。
 - `feature_id` 全局唯一，形如 `F1`、`F2`；从属权默认不拆，用户点名才加行。**对照表派工 / 布局派工除外**：默认把从属权也拆进 `claim_features.json`。
 - `desc_paras` 用说明书四位段号；对不上就留空，不要编段号。
 - 第四节表的「特征 / 大白话 / 说明书依据」与第六节对照表必须用这些 `F` 编号。入库会按本文件重写这两张表；**不要**把 Fk 画进 Canvas。
@@ -259,10 +259,15 @@ python skills/patent-reader/tools/analyze/validate_claim_tree.py \
 ```bash
 python skills/patent-reader/tools/analyze/validate_claim_features.py \
   -i outputs/patent_reader/${RUN}/claim_features.json \
+  --workdir outputs/patent_reader/${RUN} \
   --write
 ```
 
-有 issues 必须修到通过。
+默认从清单所在目录取证，旁路报告为 `claim_features.json.lint.json`。**退出码 0 / `passed=true` 只表示无硬错误**，还须读 `verification` 与逐行 `checks`：
+
+- `failed`：公开号或版本冲突、错权、短语不符、引用段号不存在等。回到原件核实并修正后重跑；禁止强行改公开号、删段号来让检查通过。
+- `unverified`：缺原文或不能确认归属。逐行标出「权项原文未核」或「段号未核」，交接时说明缺什么；不得当作已核。旧清单仍可做结构检查。
+- `verified`：只确认对应权项有该短语，且所引段号在本件 `description_paragraphs.json` 中有正文。`desc_paras=not_cited` 表示未引段落；`present` **不等于语义支持**，仍须逐段阅读，确认与特征的具体关系。
 
 ### 第 1.65 步：`tech_effect.json`（Agent 主路径 · 技术功效矩阵）
 

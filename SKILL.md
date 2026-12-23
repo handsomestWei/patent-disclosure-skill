@@ -1,7 +1,7 @@
 ---
 name: patent-disclosure-skill
 description: "中国专利技能：挖掘专利点并撰写发明/实用新型/外观设计交底书；规划保护型1+N专利布局；将已有交底改写为申请文件四件套；规划发明母案与分案并核对原始披露；依据发明人材料衔接交底与申请；点名时把申请文件合并成文风，并按案件蒸馏权要选择思路，写交底或申请时可参考蒸馏结果；按著录项目检索公布公告，点名海外时检索美欧日韩等海外专利；解读中国及海外专利文献；基于已入库解读生成专利地图；对照审查政策撰写简报；辅助审查意见答复；编制权利要求对照表底稿（不构成法律意见）。| China patents: mine patent points and draft invention/utility-model/design disclosures; plan protective 1+N patent layouts; convert an existing disclosure into application documents; plan invention divisionals and check original disclosure; sequence disclosure and application from inventor materials; on request, merge drafting style from application documents and split claim-selection playbooks by case, then apply them when drafting disclosures or applications; search CNIPA bibliographic records, and overseas patents via Google Patents on request; interpret Chinese and overseas patent documents; generate a patent map from an interpreted vault; prepare examination-policy briefs; assist office-action responses; and prepare claim-chart worksheets (not legal opinions)."
-version: "5.7.0"
+version: "5.8.0"
 user-invocable: true
 argument-hint: "[可选：项目路径 / 交底书 / 申请底稿 / 发明分案 / 交底申请一起做 / 专利蒸馏 / 专利检索 / 专利号或 PDF / 专利地图 / 专利布局 / 专利围栏 / 政策简报 / 审查答复 / 对照表]"
 allowed-tools: Read, Write, Edit, Grep, Glob, WebSearch, Bash
@@ -36,7 +36,7 @@ allowed-tools: Read, Write, Edit, Grep, Glob, WebSearch, Bash
 | 专利挖掘、交底书、查新、实用新型、外观设计；`/patent-disclosure`、`/交底书` | 无 | 交底包 | 查新不进入检索包 |
 | 专利布局、专利围栏、族树、保护型1+N、做围栏、`/patent-layout` — **须点名** | 须有核心件：定稿交底、草稿+材料、申请文件（权要+说明书）、或已公开/授权专利（公开号/PDF）。四种皆可；没有则停，说明先写交底或先读专利 | 布局包 | 不进专利地图。未确认立项，不分件写多篇。不自动写交底正文 |
 | 发明分案（含上下文中的「先做分案一」）、母案与分案规划、分案原始披露核验 — **须点名** | 规划可先列材料缺口；分案四件套须同案交底目录并先核验原始申请 | 先走申请文件包 `prompts/divisional.md`；仅写交底时再转发明交底 | 只撰写点名的案件；缺原始支持先交规划或核对稿 |
-| 申请文件、申请底稿、申报材料；`/申请底稿`、`/patent-apply` — **须点名** | **须指定交底目录**；缺 schema / 线稿 / 交底书则停，引导先补交底 | 申请文件包 | — |
+| 申请文件、申请底稿、申报材料；`/申请底稿`、`/patent-apply` — **须点名** | **须指定交底目录**；按类型核对必需材料。发明/实用新型按同版查新与公式证据成文，缺证据只写有据部分 | 申请文件包 | 不把摘要当全文、建议当已实施事实 |
 | 交底申请一起做、从零出交底和申请、一条龙、帮写交底再出申请、按清单改、会稿、案卷；`/patent-docket` — **须点名** | 状态写 `outputs/docket/`；清单缺口最多来回三轮，缺事实问人、不编 | 案卷包（再由它 `Read` 交底或申请入口） | 只写交底，或只出四件套时，不进案卷 |
 | 专利蒸馏、蒸文风、蒸思路；`/专利蒸馏`、`/patent-distill` — **须点名** | 须有本地交底、申请文件或公开全文；只有公开号则停 | 蒸馏包 | 不把推测写成可调用策略 |
 | 按著录字段查公布公告、个人公开清单、以图或权要生成检索式；`/patent-search` | 无 | 检索包 | 结果不写成交底查新 |
@@ -58,6 +58,7 @@ allowed-tools: Read, Write, Edit, Grep, Glob, WebSearch, Bash
 
 ## 通则
 
+- **证据边界**：交接时保留同一版本、实读范围和未核事项。未取得、未核、已核未见不能互换；结构校验、原文匹配或数值代算不等于技术支持、发明人确认或法律结论。
 - **工具归属**：填表、线稿、CAD、公式、Word 出图在交底包 `prompts/` 与 `tools/`；解读填表用解读包 `prompts/fill_`*；过 WAF 的 `browser.py`、Markdown 转 Word 的 `md_to_docx.py` **各包自带副本**。布局把用户交底 Word 转 md 用布局包 `import_core_docx.py`，不要丢回交底包重写成文。
 - **脚本归属**：只用当前子技能自己的 `tools/`。同一能力已有本包副本时，跑本包这一份。
 - **调度视同点名**：由案卷调度申请文件视为已点名申请文件，**仍须**有交底目录。由对照表派解读 / 检索、由布局派解读、由布局确认后派交底视为已点名该包。经「组合路由」进入的包视为已点名。

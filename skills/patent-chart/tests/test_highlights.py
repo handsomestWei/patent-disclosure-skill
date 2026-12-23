@@ -13,7 +13,9 @@ from highlights import clip_quote, ensure_highlights, format_analysis, infer_hig
 class HighlightTests(unittest.TestCase):
     def test_strength_label(self) -> None:
         self.assertEqual(strength_label("强"), "很强")
-        self.assertEqual(strength_label("无"), "未见")
+        self.assertEqual(strength_label("无"), "无对应")
+        for value in ("待核", None, "", "无法判断"):
+            self.assertEqual(strength_label(value), "待核")
 
     def test_cross_term_same_id(self) -> None:
         highlights = [{"id": "H1", "claim": "下行资源", "evidence": "CORESET", "bg": "C4B5FD", "fg": "5B21B6"}]

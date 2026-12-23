@@ -19,6 +19,7 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
+from disclosure_evidence import formula_checks, prior_art
 from stdio_utf8 import ensure_utf8_stdio
 
 DISCLOSURE_TS = re.compile(r".+_\d{14}\.(md|docx)$", re.I)
@@ -82,12 +83,15 @@ def _looks_like_disclosure(path: Path) -> bool:
 
 def find_disclosure(case: Path, explicit: Path | None) -> Path | None:
     if explicit is not None:
+        if (explicit.resolve().parent != case.resolve() or explicit.suffix.lower() not in (".md", ".docx")
+                or explicit.name.startswith("查新与区别定位_")):
+            return None
         return explicit if explicit.is_file() else None
     if not case.is_dir():
         return None
     scored: list[tuple[int, float, Path]] = []
     for path in case.iterdir():
-        if not path.is_file() or EXCLUDE_NAME.search(path.name):
+        if not path.is_file() or path.name.startswith("查新与区别定位_") or EXCLUDE_NAME.search(path.name):
             continue
         if path.suffix.lower() not in {".md", ".docx"}:
             continue
@@ -98,7 +102,10 @@ def find_disclosure(case: Path, explicit: Path | None) -> Path | None:
     if not scored:
         return None
     scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
-    return scored[0][2]
+    selected = scored[0][2]
+    # Word 通常最后写入；同版 Markdown 内的专利类型才可直接解析。
+    md = selected.with_suffix(".md")
+    return md if selected.suffix.lower() == ".docx" and md.is_file() and _looks_like_disclosure(md) else selected
 
 
 def detect_type_from_disclosure(path: Path | None) -> str | None:
@@ -223,11 +230,18 @@ def check_case(
         missing.append("patent_type")
 
     ok = not missing
+    evidence = {}
+    if found is not None and patent_type in ("invention", "utility_model"):
+        evidence["prior_art"] = prior_art(found)
+        formulas = formula_checks(found)
+        if formulas is not None:
+            evidence["formulas"] = formulas
     return {
         "ok": ok,
         "type": patent_type or "",
         "missing": missing,
         "files": files,
+        "evidence": evidence,
         "lineart": lineart_ok,
         "photo": photo_ok,
     }
@@ -265,7 +279,11 @@ def main() -> int:
         print(f"APPLICATION_GATE: ok=0 type=- missing=case_dir hint=run_disclosure")
         print(f"目录不存在：{case}", file=sys.stderr)
         return 2
-    disclosure = args.disclosure.expanduser().resolve() if args.disclosure else None
+    disclosure = args.disclosure.expanduser() if args.disclosure else None
+    if disclosure is not None:
+        if not disclosure.is_absolute() and disclosure.parent == Path("."):
+            disclosure = case / disclosure
+        disclosure = disclosure.resolve()
     if args.disclosure is not None and (disclosure is None or not disclosure.is_file()):
         print("APPLICATION_GATE: ok=0 type=- missing=disclosure hint=run_disclosure")
         print(f"交底文件不存在：{args.disclosure}", file=sys.stderr)
@@ -274,6 +292,8 @@ def main() -> int:
     result = check_case(case, disclosure=disclosure, type_hint=args.type_hint)
     print(f"APPLICATION_GATE: {_kv(result)}")
     if result["ok"]:
+        if result["evidence"]:
+            print("APPLICATION_EVIDENCE: " + json.dumps(result["evidence"], ensure_ascii=False))
         print(f"材料齐全，类型={result['type']}。继续申请底稿，勿改写交底目录凑文件。")
         return 0
 

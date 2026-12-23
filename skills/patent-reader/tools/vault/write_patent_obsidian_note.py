@@ -792,6 +792,29 @@ def main(argv: list[str] | None = None) -> int:
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
     content = args.content_file.read_text(encoding="utf-8")
     pub = manifest.get("pub_number") or "patent"
+
+    # 不能只信可能过期的 lint.json；写库、复制文件之前核实本次要渲染的特征。
+    feat_report = None
+    if args.workdir and (args.workdir / "claim_features.json").is_file():
+        try:
+            from analyze.claim_features import validate_claim_features_file, upsert_feature_sections
+        except ImportError:
+            from tools.patent_reader.analyze.claim_features import (
+                validate_claim_features_file, upsert_feature_sections,
+            )
+
+        try:
+            feat_report = validate_claim_features_file(
+                args.workdir / "claim_features.json", manifest=manifest, bundle_path=args.bundle,
+            )
+        except (ValueError, OSError) as exc:
+            print(f"拒绝写入：特征原文未核：{exc}", file=sys.stderr)
+            return 1
+        if not feat_report["passed"]:
+            print("拒绝写入：特征核验失败：" + "; ".join(feat_report["issues"]), file=sys.stderr)
+            return 1
+        for warning in feat_report["warnings"]:
+            print(f"WARN claim_features:{warning}", file=sys.stderr)
     cfg = runtime_config()
 
     anchor: dict = {}
@@ -1034,28 +1057,14 @@ def main(argv: list[str] | None = None) -> int:
                 encoding="utf-8",
             )
 
-    feat_path = None
-    if args.workdir:
-        cand = args.workdir.resolve() / "claim_features.json"
-        if cand.is_file():
-            feat_path = cand
-    if feat_path is not None:
-        try:
-            from analyze.claim_features import load_claim_features, upsert_feature_sections
-        except ImportError:
-            from tools.patent_reader.analyze.claim_features import (
-                load_claim_features,
-                upsert_feature_sections,
-            )
-
-        feat_data = load_claim_features(feat_path)
-        if feat_data and feat_data.get("features"):
-            content = upsert_feature_sections(content, feat_data)
-            side_feat = base / "claim_features.json"
-            side_feat.write_text(
-                json.dumps(feat_data, ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
+    if feat_report:
+        feat_data = feat_report["data"]
+        content = upsert_feature_sections(content, feat_data, checks=feat_report["checks"])
+        side_feat = base / "claim_features.json"
+        side_feat.write_text(
+            json.dumps(feat_data, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
 
     structure_schema, appearance_schema = resolve_schema_files(
         args.workdir.resolve() if args.workdir else None,
@@ -1284,6 +1293,8 @@ def main(argv: list[str] | None = None) -> int:
         "clues_count": len(rich_clues),
         "clues_dir": str(base / "clues") if rich_clues else "",
     }
+    if feat_report:
+        status["claim_features_verification"] = feat_report["verification"]
     print(f"OK written: {dest}")
     if canvas_path.is_file():
         print(f"CANVAS: {canvas_path}")

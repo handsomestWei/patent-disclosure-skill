@@ -54,14 +54,17 @@ python tools/run_step_to_views.py --enable-step-parse -i a.step -o outputs/case/
 | 脚本 / 文档 | 作用 |
 |-------------|------|
 | **`references/formulas/paradigms.yaml`** | 无原文时的起草菜单 |
-| **`references/schemas/formula_plan.schema.yaml`** | 案件 `formula_plan.yaml` 合同（`origin` / `source_kind` / `verified` / `omitted`） |
+| **`references/schemas/formula_plan.schema.yaml`** | 案件 `formula_plan.yaml` 合同（来源、转录核对、本案支持、版本确认和用途） |
 | **`formula_paradigms.py`** | `list` / `show` / `combos`（支持案件目录覆盖） |
 | **`check_formula_plan.py`** | 校验来源标记、`source_kind` / 未核对、agent 选题 id、禁装饰音、数值例；`--eval` 简单式代算；化学守恒 / 量纲粗检 |
 
 ```bash
 python tools/formula_paradigms.py list
 python tools/check_formula_plan.py -i outputs/case/formula_plan.yaml --eval
+python tools/check_formula_plan.py -i outputs/case/formula_plan.yaml --eval --for-disclosure outputs/case/示例_20261223120000.md
 ```
+
+最后一条在定稿后写同目录 `示例_20261223120000.formula-check.json`，记录计划文件摘要和逐式核验结果。修改计划须重新校验；申请包只读取同版快照，不跨包运行本工具。数值相符不自动授予用途。
 
 成文纪律见 **`skills/patent-disclosure/prompts/invention/disclosure_builder.md` §7.7**。
 

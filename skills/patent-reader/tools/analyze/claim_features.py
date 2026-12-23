@@ -6,26 +6,35 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .claim_evidence import ClaimEvidence
+
 FEATURE_ID_RE = re.compile(r"^F\d+$")
-PARA_RE = re.compile(r"^\d{1,4}$")
+PARA_RE = re.compile(r"(?:说明书\s*)?(?:\[(\d{1,4})\]|(\d{1,4}))")
 
 
 def _as_int(value: Any) -> int | None:
+    if isinstance(value, (bool, float)):
+        return None
     try:
         return int(value)
     except (TypeError, ValueError):
         return None
 
 
-def _paras(raw: Any) -> list[str]:
+def _paras(raw: Any, fid: str, issues: list[str]) -> list[str]:
     out: list[str] = []
+    if raw is None:
+        return out
     if not isinstance(raw, list):
+        issues.append(f"bad_desc_paras:{fid}")
         return out
     for item in raw:
-        s = str(item).strip()
-        s = s.replace("说明书", "").strip()
-        if PARA_RE.fullmatch(s):
-            out.append(s.zfill(4)[-4:])
+        match = PARA_RE.fullmatch(str(item).strip())
+        number = int(match[1] or match[2]) if match else 0
+        if not number:
+            issues.append(f"bad_desc_para:{fid}:{item}")
+        else:
+            out.append(f"{number:04d}")
     return list(dict.fromkeys(out))
 
 
@@ -35,7 +44,9 @@ def _str_list(raw: Any) -> list[str]:
     return [str(x).strip() for x in raw if str(x).strip()]
 
 
-def normalize_claim_features(raw: Any) -> dict:
+def normalize_claim_features(raw: Any, *, issues: list[str] | None = None) -> dict:
+    if issues is None:
+        issues = []
     if isinstance(raw, list):
         raw = {"features": raw}
     if not isinstance(raw, dict):
@@ -46,32 +57,49 @@ def normalize_claim_features(raw: Any) -> dict:
     features: list[dict] = []
     for i, item in enumerate(features_in, start=1):
         if not isinstance(item, dict):
+            issues.append(f"bad_feature:{i}")
             continue
         fid = str(item.get("feature_id") or item.get("id") or f"F{i}").strip()
         claim_no = _as_int(item.get("claim_no") or item.get("claim") or item.get("number"))
-        text = re.sub(r"\s+", " ", str(item.get("text") or item.get("phrase") or "").strip())
+        phrase = item.get("text") or item.get("phrase")
+        text = " ".join(phrase.split()) if isinstance(phrase, str) else ""
         features.append(
             {
                 "feature_id": fid,
                 "claim_no": claim_no,
                 "text": text,
                 "plain": re.sub(r"\s+", " ", str(item.get("plain") or "").strip()),
-                "desc_paras": _paras(item.get("desc_paras") or item.get("paragraphs")),
+                "desc_paras": _paras(item.get("desc_paras", item.get("paragraphs")), fid, issues),
                 "part_ids": _str_list(item.get("part_ids")),
                 "figures": _str_list(item.get("figures")),
             }
         )
     return {
         "pub_number": str(raw.get("pub_number") or "").strip(),
+        **{k: raw[k] for k in ("version", "kind_code") if k in raw},
         "source": str(raw.get("source") or "").strip(),
         "features": features,
     }
 
 
-def validate_claim_features(raw: Any) -> dict:
-    data = normalize_claim_features(raw)
+def validate_claim_features(
+    raw: Any,
+    *,
+    claims: list | dict | None = None,
+    description_paragraphs: dict | None = None,
+    manifest: dict | None = None,
+    raw_sections: list | None = None,
+) -> dict:
+    """claims 可传整个 synthesis_bundle、权项行或权号→正文；passed 不代表已核。"""
     issues: list[str] = []
-    warnings: list[str] = []
+    data = normalize_claim_features(raw, issues=issues)
+    evidence = ClaimEvidence(
+        data, manifest=manifest, claims=claims, raw_sections=raw_sections,
+        description_paragraphs=description_paragraphs,
+    )
+    # 文献或来源有冲突时，不允许从其中任一份材料标出「已核」。
+    source_conflict = bool(evidence.issues)
+    checks: list[dict] = []
     seen: set[str] = set()
     if not data["features"]:
         issues.append("empty_features")
@@ -84,17 +112,74 @@ def validate_claim_features(raw: Any) -> dict:
         seen.add(fid)
         if feat["claim_no"] is None:
             issues.append(f"missing_claim_no:{fid}")
-        if not feat["text"]:
+        elif feat["claim_no"] <= 0:
+            issues.append(f"bad_claim_no:{fid}")
+        if not feat["text"].replace("\u200b", "").strip():
             issues.append(f"missing_text:{fid}")
-        if not feat["desc_paras"]:
-            warnings.append(f"no_desc_paras:{fid}")
+        if source_conflict:
+            checks.append({
+                "feature_id": fid, "claim_no": feat["claim_no"],
+                "claim_text": "unverified", "desc_paras": "unverified",
+            })
+        else:
+            checks.append(evidence.check(feat))
+    issues.extend(evidence.issues)
+    verified = all(
+        c["claim_text"] == "verified" and c["desc_paras"] in ("present", "not_cited")
+        for c in checks
+    )
     return {
         "passed": not issues,
+        "verification": "failed" if issues else "verified" if verified else "unverified",
+        "checks": checks,
         "issues": issues,
-        "warnings": warnings,
+        "warnings": evidence.warnings,
         "count": len(data["features"]),
         "data": data,
     }
+
+
+def validate_claim_features_file(
+    path: Path,
+    *,
+    workdir: Path | None = None,
+    manifest: dict | None = None,
+    bundle_path: Path | None = None,
+) -> dict:
+    """CLI、笔记 lint 和入库共用；只取同一 RUN 的完整权项，不读权要树预览。"""
+    root = workdir or path.parent
+
+    def read_object(src: Path) -> dict:
+        if not src.is_file():
+            return {}
+        obj = json.loads(src.read_text(encoding="utf-8-sig"))
+        if not isinstance(obj, dict):
+            raise ValueError(f"{src.name} 应为 JSON 对象")
+        return obj
+
+    raw = json.loads(path.read_text(encoding="utf-8-sig"))
+    source = read_object(root / "source_manifest.json")
+    if manifest and source:
+        for key in ("pub_number", "version", "kind_code", "evidence_scope"):
+            target = re.sub(r"\s+", "", str(manifest.get(key) or "")).upper()
+            actual = re.sub(r"\s+", "", str(source.get(key) or "")).upper()
+            if target and target != actual:
+                raise ValueError(f"source_manifest_mismatch:{key}:{target}!={actual}")
+    bundle = read_object(bundle_path or root / "synthesis_bundle.json")
+    desc = read_object(root / "description_paragraphs.json")
+    sections = []
+    raw_path = root / "raw_sections.jsonl"
+    if raw_path.is_file():
+        with raw_path.open(encoding="utf-8-sig") as stream:
+            for line in stream:
+                if line.strip():
+                    row = json.loads(line)
+                    if isinstance(row, dict) and row.get("kind") == "claim":
+                        sections.append(row)
+    return validate_claim_features(
+        raw, claims=bundle, description_paragraphs=desc,
+        manifest=source or manifest, raw_sections=sections,
+    )
 
 
 def load_claim_features(path: Path | None) -> dict | None:
@@ -187,10 +272,25 @@ _FEATURE_TABLE = re.compile(
 )
 
 
-def upsert_feature_sections(content: str, data: dict) -> str:
+def upsert_feature_sections(content: str, data: dict, *, checks: list[dict] | None = None) -> str:
     """用特征清单重写第四节特征表与第六节对照表；保留 callout / 引文。"""
     if not data.get("features"):
         return content
+    if checks:
+        # 只给笔记中的行加提示，跨包清单中的 F 编号与原句不变。
+        labels = {}
+        for check in checks:
+            notes = []
+            if check["claim_text"] == "unverified":
+                notes.append("权项原文未核")
+            if check["desc_paras"] == "unverified":
+                notes.append("段号未核")
+            if notes:
+                labels[check["feature_id"]] = f"（{'、'.join(notes)}）"
+        data = {"features": [
+            {**f, "feature_id": f["feature_id"] + labels.get(f["feature_id"], "")}
+            for f in data["features"]
+        ]}
     sec4_tables = render_section4_tables(data)
     sec6_table = render_section6_table(data)
 

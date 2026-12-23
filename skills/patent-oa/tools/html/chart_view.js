@@ -7,26 +7,27 @@ const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad4 = n => String(n).padStart(4, '0');
 
-const SK = { '强': 'strong', '中': 'mid', '弱': 'weak', '无': 'none' };
-const SL = { '强': '很强', '中': '中等', '弱': '偏弱', '无': '未见' };
-const ORDER = ['强', '中', '弱', '无'];
+const SK = { '强': 'strong', '中': 'mid', '弱': 'weak', '无': 'none', '待核': 'unknown' };
+const SL = { '强': '很强', '中': '中等', '弱': '偏弱', '无': '无对应', '待核': '待核' };
+const ORDER = Object.keys(SK);
 const SMEAN = {
   '强': '原文几乎覆盖该限定，且有出处',
   '中': '手段对应，但术语或限定不完全对齐',
   '弱': '仅可能同义或片段相关',
-  '无': '对照材料中未见对应原文'
+  '无': '仅限核过未见（限所核范围）或明确不同',
+  '待核': '材料未取得、未核、定位或引文存疑；不计覆盖，不代表未披露'
 };
 const SCENES = {
-  patentability: { right: '对比文件', unit: '篇', link: '公布页', sourceTab: '被引段落', sourceEmpty: '该文献没有可用的说明书段落。', rule: '缺一格只表示该文献未记载该特征，不是新颖性或创造性结论。同一份文献对该权每一个特征均为很强或中等，才记「全部对应」；否则只是特征级覆盖，组合须另核。' },
-  invalidity: { right: '对比文件', unit: '篇', link: '公布页', sourceTab: '被引段落', sourceEmpty: '该文献没有可用的说明书段落。', tab: { id: 'path', name: '路径备忘' }, rule: '缺格只断该文献的单篇路径。同一份文献对该权每一个特征均为很强或中等，才记「单篇路径」，仍须人核能否单独使用。' },
-  sep: { right: '标准', unit: '份', link: '标准原文', sourceTab: '被引条款', sourceEmpty: '该标准没有写入可核对的条款摘录。', rule: '缺格表示该标准未见对应段落。全部特征均为很强或中等，才记「全部对应」，仍须人核。' },
-  fto: { right: '产品', unit: '件', link: '产品页', sourceTab: '产品摘录', sourceEmpty: '该产品没有写入可核对的摘录。', tab: { id: 'risk', name: '风险清单' }, rule: '该权任一特征未见，则该权对该方案不构成落入候选。全部特征均为很强或中等，才标「全部对应 · 须人审」。单格很强不是高风险结论。' },
-  infringement: { right: '产品', unit: '件', link: '产品页', sourceTab: '产品摘录', sourceEmpty: '该产品没有写入可核对的摘录。', tab: { id: 'gaps', name: '证据缺口' }, rule: '弱格与未见格是待补证据，不是不侵权。该权全部特征均为很强，才标「证据齐 · 须人审」。' },
-  oa: { right: '对比文件', unit: '篇', link: '公布页', sourceTab: '被引段落', sourceEmpty: '该文献没有可用的说明书段落。', tab: { id: 'oa', name: '驳回映射' }, rule: '驳回点 × 权要特征 × 对比文件。弱 / 未见排前，便于找可争点。不写入意见陈述正文。' }
+  patentability: { right: '对比文件', unit: '篇', link: '公布页', sourceTab: '被引段落', sourceEmpty: '该文献没有可用的说明书段落。', rule: '缺格待核，不代表未披露。同一份文献对该权每一个特征均为很强或中等，才记「全部对应」；组合须另核，不是新颖性或创造性结论。' },
+  invalidity: { right: '对比文件', unit: '篇', link: '公布页', sourceTab: '被引段落', sourceEmpty: '该文献没有可用的说明书段落。', tab: { id: 'path', name: '路径备忘' }, rule: '缺格待核，不代表未披露。同一份文献对该权每一个特征均为很强或中等，才记「单篇路径」；组合须另核。' },
+  sep: { right: '标准', unit: '份', link: '标准原文', sourceTab: '被引条款', sourceEmpty: '该标准没有写入可核对的条款摘录。', rule: '缺格待核，不能据此判断标准必要性。全部特征均为很强或中等，才记「全部对应」，仍须人核。' },
+  fto: { right: '产品', unit: '件', link: '产品页', sourceTab: '产品摘录', sourceEmpty: '该产品没有写入可核对的摘录。', tab: { id: 'risk', name: '风险清单' }, rule: '待核、缺格或仅在所核材料中未见，均不能据此排除候选。全部特征均为很强或中等，才标「全部对应 · 须人审」。单格很强不是高风险结论。' },
+  infringement: { right: '产品', unit: '件', link: '产品页', sourceTab: '产品摘录', sourceEmpty: '该产品没有写入可核对的摘录。', tab: { id: 'gaps', name: '证据缺口' }, rule: '缺格、偏弱或无对应均须补核，不是不侵权。该权全部特征均为很强，才标「证据齐 · 须人审」。' },
+  oa: { right: '对比文件', unit: '篇', link: '公布页', sourceTab: '被引段落', sourceEmpty: '该文献没有可用的说明书段落。', tab: { id: 'oa', name: '驳回映射' }, rule: '驳回点 × 权要特征 × 对比文件。缺格与未核优先补证，不作未披露判断。不写入意见陈述正文。' }
 };
 const scene = D.meta.scene;
 const SC = SCENES[scene] || SCENES.patentability;
-const RL = { '高': 'high', '中': 'mid', '低': 'low', '未见': 'none' };
+const RL = { '高': 'high', '中': 'mid', '低': 'low' };
 const VIEWS = [
   { id: 'chart', name: '对照表' },
   { id: 'matrix', name: '总览' },
@@ -73,7 +74,10 @@ const claims = D.claims;
 const claimByNo = Object.fromEntries(claims.map(c => [c.no, c]));
 const allFids = feats.map(f => f.id);
 const cell = (f, d) => D.cells[f + '|' + d] || null;
-const sOf = (f, d) => (cell(f, d) || {}).s || '无';
+const score = c => c && ORDER.includes(c.s) ? c.s : '待核';
+const sOf = (f, d) => score(cell(f, d));
+const statusOf = c => c && c.verification || '未核';
+const cellLabel = c => score(c) === '无' ? statusOf(c) : SL[score(c)];
 const isCovered = s => s === '强' || s === '中';
 
 const S = {
@@ -99,20 +103,21 @@ const S = {
 /* ---------- 规则 ---------- */
 
 function pendingReason(c) {
-  if (!c || c.s === '无') return '未见对应原文';
-  if (c.s === '弱') return '覆盖偏弱';
-  if (!c.quote) return '无摘录';
-  if (!c.paras.length && !c.url && !c.cite) return '无出处';
-  if ((scene === 'fto' || scene === 'infringement') && c.s === '强') return '须人审';
-  return '';
+  if (!c) return '缺格，尚未核对';
+  return c.review_reason || (c.s === '待核' ? statusOf(c) : '');
 }
 
 function readClaim(tokens) {
   const total = tokens.length;
   const cov = tokens.filter(isCovered).length;
   const miss = total - cov;
+  const unknown = tokens.filter(t => !t || t === '待核').length;
+  if (!total || unknown) {
+    const tag = scene === 'fto' ? '待核 · 保留候选' : (total ? `待核 ${unknown} 格` : '待核');
+    return { tag, tone: 'review', cov, total };
+  }
   if (scene === 'fto') {
-    if (tokens.includes('无')) return { tag: '不构成落入候选', tone: 'gap', cov, total };
+    if (tokens.includes('无')) return { tag: '部分无对应 · 须人审', tone: 'review', cov, total };
     if (miss === 0) return { tag: '全部对应 · 须人审', tone: 'review', cov, total };
     return { tag: '有偏弱 · 须人审', tone: 'review', cov, total };
   }
@@ -125,7 +130,7 @@ function readClaim(tokens) {
 }
 
 function counts(fids, did) {
-  const c = { '强': 0, '中': 0, '弱': 0, '无': 0 };
+  const c = Object.fromEntries(ORDER.map(s => [s, 0]));
   fids.forEach(f => { c[sOf(f, did)]++; });
   return c;
 }
@@ -203,7 +208,7 @@ const visDocs = () => docs.filter(d => !S.hide.has(d.id));
 
 function cellPass(fid, did) {
   const c = cell(fid, did);
-  if (!S.str.has(c ? c.s : '无')) return false;
+  if (!S.str.has(score(c))) return false;
   if (S.pending && !pendingReason(c)) return false;
   return true;
 }
@@ -231,7 +236,7 @@ function rowPass(fid) {
   return true;
 }
 
-const filtersActive = () => S.str.size < 4 || S.pending || S.hide.size || S.q || (S.concept && S.pinned);
+const filtersActive = () => S.str.size < ORDER.length || S.pending || S.hide.size || S.q || (S.concept && S.pinned);
 
 /* ---------- 片段 ---------- */
 
@@ -294,6 +299,10 @@ function noteSentences() {
 }
 
 function renderSummary() {
+  if (!docs.length) {
+    $('#summary').innerHTML = emptyHtml('缺少对照对象，待核', '请补充材料后逐格核对。');
+    return;
+  }
   let h = docs.map(d => {
     const c = counts(allFids, d.id);
     const reads = claims.filter(cl => cl.ind).map(cl => {
@@ -305,7 +314,7 @@ function renderSummary() {
     return `<div class="card"><div class="dc-top"><span class="did">${d.id}</span><span class="mono">${esc(d.pub)}</span><span class="act"><button class="mini" data-src-open="${d.id}">${I.doc}${SC.sourceTab}</button>${ext}</span></div><div class="dc-title" title="${esc(title || d.pub)}">${esc(title || d.pub)}</div>${bar(c)}${countsHtml(c)}<div class="dc-claim">${reads}</div></div>`;
   }).join('');
   const notes = noteSentences().filter(s => /人核|须人|请人/.test(s));
-  h += `<div class="side-col"><div class="card pend-card"><div class="num">${pendingTotal()}</div><div class="txt"><b>格待核</b>偏弱、未见或缺出处</div><button class="chip${S.pending ? ' on' : ''}" data-act="pending">仅看待核</button></div>`;
+  h += `<div class="side-col"><div class="card pend-card"><div class="num">${pendingTotal()}</div><div class="txt"><b>格待核</b>含缺格、偏弱及须人审格</div><button class="chip${S.pending ? ' on' : ''}" data-act="pending">仅看待核</button></div>`;
   if (notes.length) h += `<div class="card note-card">${I.warn}<div><b>检索备注</b>${notes.map(s => `<p>${esc(s)}。</p>`).join('')}</div></div>`;
   h += '</div>';
   $('#summary').innerHTML = h;
@@ -377,16 +386,16 @@ function featRow(fid, vd, seen, P) {
 
 function evTd(fid, d, seen, P) {
   const c = cell(fid, d.id);
-  const s = c ? c.s : '无';
+  const s = score(c);
   const k = SK[s];
   const dim = !P.print && !cellPass(fid, d.id);
   const sel = !P.print && S.sel && S.sel.f === fid && S.sel.d === d.id;
   const pr = pendingReason(c);
-  let h = `<div class="ev-top"><span class="badge ${k}">${SL[s]}</span>`;
+  let h = `<div class="ev-top"><span class="badge ${k}">${SL[s]}</span><span class="cite-t">${statusOf(c)}</span>`;
   if (c && c.paras.length) h += citeHtml(fid, d.id, c.paras, P.print);
   else if (c && c.cite) h += `<span class="cite-t">${esc(c.cite)}</span>`;
-  if (c && c.risk && (scene === 'fto' || scene === 'infringement')) h += `<span class="badge risk-${RL[c.risk] || 'none'}" title="覆盖风险">${c.risk}</span>`;
-  if (pr && s !== '无') h += `<span class="pend">${pr}</span>`;
+  if (c && RL[c.risk]) h += `<span class="badge risk-${RL[c.risk]}" title="覆盖风险">${c.risk}</span>`;
+  if (pr && s !== '无') h += `<span class="pend">${esc(pr)}</span>`;
   h += '</div>';
   if (c && c.quote) {
     const clip = c.clip || c.quote;
@@ -398,9 +407,9 @@ function evTd(fid, d, seen, P) {
       h += `<div class="clip">${paint(clip, 'evidence', { cov: c.cov })}</div>`;
     }
   } else {
-    h += '<div class="none-note">未见对应原文</div>';
+    h += '<div class="none-note">未提供摘录</div>';
   }
-  if (P.ana && c && c.ana.length) {
+  if (P.ana && c && c.ana.length && s !== '待核') {
     const rows = c.ana.filter(r => r.k !== '依据');
     if (rows.length) h += '<dl class="ana">' + rows.map(r => `<dt>${esc(r.k || '说明')}</dt><dd>${hl(r.v)}</dd>`).join('') + '</dl>';
   }
@@ -426,13 +435,13 @@ function matrixHtml() {
       body += `<tr data-row="${fid}" id="row-${fid}"><td class="fid"><span class="mono">${fid}</span></td><td class="cn">${f.claim}</td><td class="claim" title="${esc(f.text)}">${paint(f.text, 'claim')}</td>`;
       body += vd.map(d => {
         const c = cell(fid, d.id);
-        const s = c ? c.s : '无';
+        const s = score(c);
         const dim = !cellPass(fid, d.id);
         const sel = S.sel && S.sel.f === fid && S.sel.d === d.id;
         const pr = pendingReason(c);
         const para = c && c.paras.length ? `<span class="hp">[${c.paras[0]}]</span>` : '';
-        const risk = c && c.risk && scene === 'fto' ? `<span class="hp">风险${c.risk}</span>` : '';
-        return `<td><div class="heat ${SK[s]}${dim ? ' dim' : ''}${sel ? ' sel' : ''}" data-f="${fid}" data-d="${d.id}" tabindex="0" title="${fid} × ${d.id} · ${SL[s]}${pr ? ' · ' + pr : ''}">${SL[s]}${para}${risk}</div></td>`;
+        const risk = c && RL[c.risk] ? `<span class="hp">风险${c.risk}${c.review ? ' · 须人审' : ''}</span>` : '';
+        return `<td><div class="heat ${SK[s]}${dim ? ' dim' : ''}${sel ? ' sel' : ''}" data-f="${fid}" data-d="${d.id}" tabindex="0" title="${fid} × ${d.id} · ${statusOf(c)}${pr ? ' · ' + esc(pr) : ''}">${cellLabel(c)}${para}${risk}</div></td>`;
       }).join('') + '</tr>';
     });
   });
@@ -450,7 +459,7 @@ function claimsHtml() {
     const docsTd = vd.map(d => {
       const r = readClaim(cl.chain_fids.map(f => sOf(f, d.id)));
       const miss = cl.chain_fids.filter(f => !isCovered(sOf(f, d.id)));
-      const missHtml = miss.length ? `<div class="miss">未对应${miss.map(f => `<button class="fl" data-open="${f}|${d.id}" title="${esc(featById[f].text)}">${f}</button>`).join('')}</div>` : '';
+      const missHtml = miss.length ? `<div class="miss">待复核${miss.map(f => `<button class="fl" data-open="${f}|${d.id}" title="${esc(featById[f].text)}">${f}</button>`).join('')}</div>` : '';
       return `<td><div class="cr-doc"><div class="line"><span class="tag ${r.tone}">${r.tag}</span><span>${r.cov}/${r.total} 项为很强或中等</span></div><div class="strip">${cl.chain_fids.map(f => sq(f, d.id, true)).join('')}</div>${countsHtml(counts(cl.chain_fids, d.id))}${missHtml}</div></td>`;
     }).join('');
     return `<tr id="cr-${cl.no}"><td class="cr-claim"><button class="lnk" data-goto="${cl.no}" data-view-to="chart"><b>权利要求 ${cl.no}</b></button><span class="sub">${chain}</span><span class="sub">本权 ${cl.fids.length} 项 · 整权 ${cl.chain_fids.length} 项</span></td>${docsTd}</tr>`;
@@ -472,10 +481,10 @@ function legendHtml() {
   const notes = noteSentences().map(s => `<p>${esc(s)}。</p>`).join('');
   const docsList = docs.map(d => `<p><span class="did">${d.id}</span> <span class="mono">${esc(d.pub)}</span> ${esc(d.title)} ${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${linkLabel(d)}</a>` : ''}</p>`).join('');
   const riskRows = scene === 'fto' || scene === 'infringement'
-    ? '<tr><td><span class="badge risk-high">高</span></td><td>该特征覆盖很强。整权是否落入看权项读法：缺格则不构成落入候选</td></tr><tr><td><span class="badge risk-mid">中</span></td><td>手段对应但不完全对齐，建议人审</td></tr><tr><td><span class="badge risk-low">低</span></td><td>仅片段相关</td></tr>'
+    ? '<tr><td><span class="badge risk-high">高</span></td><td>该特征覆盖很强，整权仍须人审，缺格不能排除候选</td></tr><tr><td><span class="badge risk-mid">中</span></td><td>手段对应但不完全对齐，建议人审</td></tr><tr><td><span class="badge risk-low">低</span></td><td>仅片段相关</td></tr>'
     : '';
   return `<div class="legend-grid">
-    <div class="card"><h3>覆盖强弱</h3><table class="lg-table">${strength}${riskRows}</table></div>
+    <div class="card"><h3>覆盖强弱</h3><table class="lg-table">${strength}${riskRows}</table><p class="prov">「已核」指填表人核过所引证据；「摘录相符」仅指本地段号和引文相符。均不代表已核全文或技术语义相同。链接仅供回查。</p></div>
     <div class="card"><h3>${esc(D.meta.scene_zh)}读法</h3><p class="prov">${esc(SC.rule)}</p><p class="prov">从属权利要求按引用链合并父权特征，记为「整权」；「本权」只计该项新增的特征。</p></div>
     <div class="card"><h3>概念对照（跨列同色）</h3><table class="lg-table"><tr><th></th><th>权要用语</th><th>${SC.right}用语</th><th>出现（特征 / 格子）</th></tr>${concepts}</table></div>
     <div class="card"><h3>快捷键</h3><div class="keys">${keys}</div></div>
@@ -490,9 +499,8 @@ function bestCell(fid) {
   let best = null, bestRank = -1, bestDoc = docs[0];
   docs.forEach(d => {
     const c = cell(fid, d.id);
-    const rank = ORDER.indexOf(c ? c.s : '无');
-    const score = 3 - (rank < 0 ? 3 : rank);
-    if (score > bestRank) { bestRank = score; best = c; bestDoc = d; }
+    const rank = STRENGTH_RANK(score(c));
+    if (rank > bestRank) { bestRank = rank; best = c; bestDoc = d; }
   });
   return { cell: best, doc: bestDoc };
 }
@@ -519,12 +527,12 @@ function pathHtml() {
         else uncovered.push(`<button class="fl" data-open="${fid}|${d.id}">${tag}</button>`);
       });
       const best = bestCell(fid);
-      const s = best.cell ? best.cell.s : '无';
+      const s = score(best.cell);
       body += `<tr data-row="${fid}" id="row-${fid}"><td class="fid"><span class="mono">${fid}</span></td><td class="claim">${paint(f.text, 'claim')}</td><td>${covered.join(' ') || '—'}</td><td>${uncovered.join(' ') || '—'}</td><td><span class="badge ${SK[s]}">${SL[s]}</span></td><td>${best.cell && best.cell.cite ? esc(best.cell.cite) : '—'}</td></tr>`;
     });
   });
   if (!body) return emptyHtml('没有符合条件的特征', '调整筛选条件后再看。');
-  return `<div class="rule"><b>路径备忘：</b>${esc(SC.rule)}</div><div class="tbl-wrap"><table class="ct sv"><colgroup><col style="width:64px"><col><col style="width:18%"><col style="width:18%"><col style="width:88px"><col style="width:22%"></colgroup><thead><tr><th>特征</th><th>权要原文</th><th>已覆盖</th><th>未覆盖</th><th>最强</th><th>出处</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  return `<div class="rule"><b>路径备忘：</b>${esc(SC.rule)}</div><div class="tbl-wrap"><table class="ct sv"><colgroup><col style="width:64px"><col><col style="width:18%"><col style="width:18%"><col style="width:88px"><col style="width:22%"></colgroup><thead><tr><th>特征</th><th>权要原文</th><th>计入覆盖</th><th>待复核</th><th>最强</th><th>出处</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
 function riskHtml() {
@@ -541,10 +549,10 @@ function riskHtml() {
       body += `<tr data-row="${fid}" id="row-${fid}"><td class="fid"><span class="mono">${fid}</span></td><td class="cn">${f.claim}</td><td class="claim">${paint(f.text, 'claim')}</td>`;
       body += vd.map(d => {
         const c = cell(fid, d.id);
-        const s = c ? c.s : '无';
-        const risk = (c && c.risk) || '未见';
-        const review = c && c.review ? '<span class="pend">须人审</span>' : '';
-        return `<td><div class="heat ${SK[s]}" data-f="${fid}" data-d="${d.id}" tabindex="0">${SL[s]} · 风险${risk} ${review}</div></td>`;
+        const s = score(c);
+        const risk = c && RL[c.risk] ? ` · 风险${c.risk}` : '';
+        const review = !c || c.review ? '<span class="pend">须人审</span>' : '';
+        return `<td><div class="heat ${SK[s]}" data-f="${fid}" data-d="${d.id}" tabindex="0">${cellLabel(c)}${risk} ${review}</div></td>`;
       }).join('');
       const miss = vd.map(d => (cell(fid, d.id) || {}).miss || []).flat();
       body += `<td>${miss.length ? miss.map(m => `<i>${esc(m)}</i>`).join(' ') : '—'}</td></tr>`;
@@ -552,6 +560,11 @@ function riskHtml() {
   });
   if (!body) return emptyHtml('没有符合条件的特征', '调整筛选条件后再看。');
   return `<div class="rule"><b>风险清单：</b>${esc(SC.rule)}</div><div class="tbl-wrap"><table class="ct sv mx"><colgroup><col style="width:64px"><col style="width:48px"><col>${vd.map(() => '<col style="width:170px">').join('')}<col style="width:18%"></colgroup><thead><tr><th>特征</th><th>权</th><th>权要原文</th>${vd.map(d => `<th>${d.id} ${esc(d.pub)}</th>`).join('')}<th>缺口</th></tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+function gapLabel(c) {
+  if (c && c.miss.length) return c.miss.map(m => `<i>${esc(m)}</i>`).join(' ');
+  return esc(pendingReason(c)) || '—';
 }
 
 function gapsHtml() {
@@ -562,7 +575,7 @@ function gapsHtml() {
     cl.fids.filter(rowPass).forEach(fid => {
       vd.forEach(d => {
         const c = cell(fid, d.id);
-        const s = c ? c.s : '无';
+        const s = score(c);
         items.push({ fid, d, c, s, rank: STRENGTH_RANK(s) });
       });
     });
@@ -570,7 +583,7 @@ function gapsHtml() {
   items.sort((a, b) => a.rank - b.rank);
   const rows = items.map(it => {
     const f = featById[it.fid];
-    const gap = (it.c && it.c.miss.length) ? it.c.miss.map(m => `<i>${esc(m)}</i>`).join(' ') : (it.s === '无' || it.s === '弱' ? '（未见对应原文）' : '—');
+    const gap = gapLabel(it.c);
     const cov = it.c && it.c.cov.length ? it.c.cov.map(m => `<span class="t-cov">${esc(m)}</span>`).join(' ') : '—';
     return `<tr data-row="${it.fid}" id="row-${it.fid}-${it.d.id}"><td class="fid"><span class="mono">${it.fid}</span></td><td class="cn">${f.claim}</td><td class="claim">${paint(f.text, 'claim')}</td><td>${it.d.id} ${esc(it.d.pub)}</td><td><div class="heat ${SK[it.s]}" data-f="${it.fid}" data-d="${it.d.id}" tabindex="0">${SL[it.s]}</div></td><td>${cov}</td><td class="gap-cell">${gap}</td></tr>`;
   }).join('');
@@ -579,11 +592,11 @@ function gapsHtml() {
     return `<tr class="scene-sum"><td colspan="3">权利要求 ${cl.no} × ${d.id}</td><td colspan="4"><span class="tag ${r.tone}">${r.tag}</span></td></tr>`;
   }).join('')).join('');
   if (!items.length) return emptyHtml('没有符合条件的特征', '调整筛选条件后再看。');
-  return `<div class="rule"><b>证据缺口：</b>${esc(SC.rule)}弱格与未见排在前面。</div><div class="tbl-wrap"><table class="ct sv"><colgroup><col style="width:64px"><col style="width:48px"><col><col style="width:16%"><col style="width:110px"><col style="width:16%"><col style="width:18%"></colgroup><thead><tr><th>特征</th><th>权</th><th>权要原文</th><th>对照对象</th><th>覆盖强弱</th><th>已对应</th><th>待补证据</th></tr></thead><tbody>${rows}${claimRows}</tbody></table></div>`;
+  return `<div class="rule"><b>证据缺口：</b>${esc(SC.rule)}待核格排在前面。</div><div class="tbl-wrap"><table class="ct sv"><colgroup><col style="width:64px"><col style="width:48px"><col><col style="width:16%"><col style="width:110px"><col style="width:16%"><col style="width:18%"></colgroup><thead><tr><th>特征</th><th>权</th><th>权要原文</th><th>对照对象</th><th>覆盖强弱</th><th>已对应</th><th>待补证据</th></tr></thead><tbody>${rows}${claimRows}</tbody></table></div>`;
 }
 
 function STRENGTH_RANK(s) {
-  return { '无': 0, '弱': 1, '中': 2, '强': 3 }[s] || 0;
+  return ORDER.length - ORDER.indexOf(s);
 }
 
 function oaHtml() {
@@ -597,15 +610,15 @@ function oaHtml() {
     const items = [];
     fids.forEach(fid => cids.forEach(did => {
       const c = cell(fid, did);
-      items.push({ fid, did, c, s: c ? c.s : '无' });
+      items.push({ fid, did, c, s: score(c) });
     }));
     items.sort((a, b) => STRENGTH_RANK(a.s) - STRENGTH_RANK(b.s));
     body += `<tr class="grp" id="rej-${ri}"><td colspan="7"><div class="grp-l"><b>${esc(rej.item || rej.id || '驳回点')}</b><span class="ctype">${esc(rej.statute || '')}</span></div>${rej.examiner_view ? `<div class="exam">${esc(rej.examiner_view)}</div>` : ''}</td></tr>`;
     items.forEach(it => {
       const f = featById[it.fid];
       const d = docById[it.did];
-      const gap = (it.c && it.c.miss.length) ? it.c.miss.map(m => `<i>${esc(m)}</i>`).join(' ') : (it.s === '无' || it.s === '弱' ? '（未见对应原文）' : '—');
-      const ana = it.c && it.c.ana.length ? it.c.ana.filter(r => r.k !== '依据').map(r => `<span><b>${esc(r.k || '说明')}</b> ${esc(r.v)}</span>`).join(' ') : '—';
+      const gap = gapLabel(it.c);
+      const ana = it.s !== '待核' && it.c && it.c.ana.length ? it.c.ana.filter(r => r.k !== '依据').map(r => `<span><b>${esc(r.k || '说明')}</b> ${esc(r.v)}</span>`).join(' ') : '—';
       body += `<tr data-row="${it.fid}"><td class="fid"><span class="mono">${it.fid}</span></td><td class="cn">${f ? f.claim : ''}</td><td class="claim">${f ? paint(f.text, 'claim') : ''}</td><td>${it.did} ${esc(d ? d.pub : '')}</td><td><div class="heat ${SK[it.s]}" data-f="${it.fid}" data-d="${it.did}" tabindex="0">${SL[it.s]}</div></td><td>${ana}</td><td class="gap-cell">${gap}</td></tr>`;
     });
   });
@@ -644,7 +657,8 @@ function syncRail() {
 function renderView() {
   const v = S.view;
   document.body.classList.toggle('ana-off', !S.ana);
-  $('#view').innerHTML = v === 'matrix' ? matrixHtml()
+  $('#view').innerHTML = !docs.length && v !== 'legend' ? emptyHtml('暂无可核对的材料', '不能据此判断覆盖或排除候选。')
+    : v === 'matrix' ? matrixHtml()
     : v === 'claims' ? claimsHtml()
     : v === 'legend' ? legendHtml()
     : v === 'path' ? pathHtml()
@@ -708,6 +722,10 @@ function citeHtml(fid, did, paras, print) {
   if (print) return `<span class="cite">${paras.map(p => '[' + p + ']').join('')}</span>`;
   const on = S.dtab === 'source' && S.sel && S.sel.f === fid && S.sel.d === did;
   return `<span class="cites">${paras.map(p => {
+    const source = D.sources[did];
+    if (!source || source.kind !== 'patent' || !source.paras.some(x => x.n === p)) {
+      return `<span class="cite-t" title="本地缺少该段，须核原件">[${esc(p)}]</span>`;
+    }
     const cur = on && S.srcJump === p;
     return `<button class="cite${cur ? ' on' : ''}" data-cite="${fid}|${did}" data-para="${esc(p)}" title="定位到 [${p}]">[${p}]</button>`;
   }).join('')}</span>`;
@@ -802,7 +820,7 @@ function detailHtml() {
   const F = featById[f];
   const Dd = docById[d];
   const c = cell(f, d);
-  const s = c ? c.s : '无';
+  const s = score(c);
   const cl = claimByNo[F.claim];
   const pr = pendingReason(c);
   let h = '';
@@ -817,9 +835,10 @@ function detailHtml() {
   const ext = Dd.url ? `<a class="pl" href="${esc(Dd.url)}" target="_blank" rel="noopener noreferrer">${linkLabel(Dd)}${I.ext}</a>` : '';
   const quote = c && c.quote
     ? `<div class="box ev ${SK[s]}">${paint(c.quote, 'evidence', { cov: c.cov, q: '' })}</div>`
-    : `<div class="box ev none"><span class="none-note">未见对应原文</span></div>`;
+    : `<div class="box ev none"><span class="none-note">未提供摘录</span></div>`;
+  h += `<div class="sec">核验状态：${statusOf(c)}${pr ? ' · ' + esc(pr) : ''}</div>`;
   h += `<div class="sec"><div class="sec-h">${SC.right}摘录<span class="r">${locate}${ext}</span></div><div class="doc-line"><span class="did">${d}</span><span class="mono">${esc(Dd.pub)}</span><span class="t">${esc(Dd.title)}</span></div>${quote}${c && c.cite ? `<div class="sub-line">出处：${esc(c.cite)}${c.cov.length ? ' · 虚线下划线为已对应短语' : ''}</div>` : ''}</div>`;
-  if (c && c.ana.length) h += `<div class="sec"><div class="sec-h">对应说明</div><dl class="ana-full">${c.ana.map(r => `<dt>${esc(r.k || '说明')}</dt><dd>${esc(r.v)}</dd>`).join('')}</dl></div>`;
+  if (c && c.ana.length) h += `<div class="sec"><div class="sec-h">${s === '待核' ? '原填说明（待核，不计入覆盖）' : '对应说明'}</div><dl class="ana-full">${c.ana.map(r => `<dt>${esc(r.k || '说明')}</dt><dd>${esc(r.v)}</dd>`).join('')}</dl></div>`;
   if (c && (c.cov.length || c.miss.length)) h += `<div class="sec"><div class="sec-h">短语核对</div><div class="chips">${c.cov.map(x => `<span class="t-cov">已对应 · ${esc(x)}</span>`).join('')}${c.miss.map(x => `<span class="t-miss">未记载 · ${esc(x)}</span>`).join('')}</div></div>`;
   const related = (D.rejections || []).filter(r => {
     const fs = r.feature_ids || [];
@@ -829,8 +848,7 @@ function detailHtml() {
   if (related.length) {
     h += `<div class="sec"><div class="sec-h">驳回点</div>${related.map(r => `<div class="exam-box"><b>${esc(r.item || r.id || '驳回点')}</b><span>${esc(r.statute || '')}</span>${r.examiner_view ? `<p>${esc(r.examiner_view)}</p>` : ''}</div>`).join('')}</div>`;
   }
-  if (pr) h += `<div class="sec"><div class="callout">${I.warn}<span>待核：${pr}</span></div></div>`;
-  h += `<div class="actions"><button class="btn sm" data-act="copy">${I.copy}复制引用</button>${c && c.paras.length ? `<button class="btn sm" data-cite="${f}|${d}" title="依次定位下一被引段落">${I.doc}在被引段落中定位</button>` : ''}</div>`;
+  h += `<div class="actions"><button class="btn sm" data-act="copy">${I.copy}复制引用</button>${c && c.paras.length && s !== '待核' ? `<button class="btn sm" data-cite="${f}|${d}" title="依次定位下一被引段落">${I.doc}在被引段落中定位</button>` : ''}</div>`;
   return h;
 }
 
@@ -855,7 +873,7 @@ function renderSrcList(scrollFocus) {
   const nCited = src.paras.filter(p => p.c).length;
   const d = docById[did] || {};
   const patent = src.kind !== 'excerpt';
-  let h = `<div class="src-meta"><span class="did">${did}</span><span class="mono">${esc(src.pub)}</span><span class="t">${esc(src.title)}</span><span>· 收录被引 ${nCited} ${patent ? '段 / 全文 ' + src.total + ' 段' : '条摘录'}</span>${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${linkLabel(d)}全文</a>` : ''}</div>`;
+  let h = `<div class="src-meta"><span class="did">${did}</span><span class="mono">${esc(src.pub)}</span><span class="t">${esc(src.title)}</span><span>· ${patent ? '被引 ' + nCited + ' 段 / 本地 ' + src.total + ' 段' : '填表摘录 ' + nCited + ' 条，核验状态见各格'}</span>${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${linkLabel(d)}</a>` : ''}</div>`;
   let prev = 0;
   src.paras.forEach(p => {
     const num = parseInt(p.n, 10);
@@ -923,11 +941,12 @@ function citationText() {
   const F = featById[f];
   const Dd = docById[d];
   const c = cell(f, d);
-  const s = c ? c.s : '无';
-  const lines = [`${f}（权利要求 ${F.claim}）× ${d} ${Dd.pub} ｜ ${SL[s]}`, `权要：${F.text}`];
+  const s = score(c);
+  const lines = [`${f}（权利要求 ${F.claim}）× ${d} ${Dd.pub} ｜ ${SL[s]} · ${statusOf(c)}`, `权要：${F.text}`];
+  if (pendingReason(c)) lines.push(`待复核：${pendingReason(c)}`);
   if (c && c.quote) lines.push(`摘录（${c.cite || Dd.pub}）：${c.quote}`);
-  else lines.push('摘录：未见对应原文');
-  (c ? c.ana : []).forEach(r => lines.push(`${r.k ? r.k + '：' : ''}${r.v}`));
+  else lines.push('摘录：未提供');
+  if (c && s !== '待核') c.ana.forEach(r => lines.push(`${r.k ? r.k + '：' : ''}${r.v}`));
   return lines.join('\n');
 }
 

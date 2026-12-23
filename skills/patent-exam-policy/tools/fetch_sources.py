@@ -3,7 +3,7 @@
 """读 sources.yaml，抓栏目列表与文本锚点，写出快照与种子健康。
 
   python skills/patent-exam-policy/tools/fetch_sources.py
-  python skills/patent-exam-policy/tools/fetch_sources.py --window-months 24 --offline  # 只解析已有快照（测试不用）
+  已有快照的离线核验用 emit_policy_html.py --json POLICY.json --snapshot FETCH.json --offline --check。
 """
 from __future__ import annotations
 
@@ -125,7 +125,8 @@ def check_seed(seed: dict[str, Any]) -> dict[str, Any]:
             art = parse_article(html)
             row["published_on"] = art.get("published_on") or ""
             row["excerpt"] = art.get("excerpt") or ""
-            if "404" in (art.get("title") or "") and not row["excerpt"]:
+            row["body_text"] = art["body_text"]
+            if "404" in (art.get("title") or ""):
                 row["status"] = "404"
     except FetchError as exc:
         row["status"] = "browser" if access == "browser" else exc.status

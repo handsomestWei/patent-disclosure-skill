@@ -23,13 +23,13 @@ user-invocable: false
 1. **`Read`** `prompts/guardrails.md` → `intake.md`
 2. **`python skills/patent-exam-policy/tools/fetch_sources.py`**（默认 24 个月基线；写出 `outputs/exam-policy/snapshots/FETCH-*.json`）
 3. **`Read`** `prompts/research.md`（对照快照补开正文、实用新型/外观/实施细则、相对上次增量）
-4. **`Read`** `prompts/emit_backlog.md` → 写 `POLICY-*.json` → `emit_policy_html.py`（主交付）与 `emit_policy_md.py`（沉淀用）
+4. **`Read`** `prompts/emit_backlog.md` → 写 `POLICY-*.json`（`meta.snapshot` 指向本次本地 FETCH）→ `emit_policy_html.py --offline --check` → `emit_policy_html.py`（主交付）与 `emit_policy_md.py`（沉淀用）
 5. **仅当**用户明确要求改交底技能 → **`Read`** `prompts/apply_after_confirm.md`
 
 ## 护栏
 
 - 细则 `prompts/guardrails.md`。默认只出简报。用户点名改技能之后，才按 `apply_after_confirm.md` 改交底包白名单。
-- JSON 是唯一事实源。禁止演示数据进正式简报。出页脚本校验不过就不要交付 HTML。
+- 简报以 POLICY JSON 为准，已核原文须可回查到同一份 FETCH 正文、引文与日期。未核不得列为已核或单独支持采纳。禁止演示数据进正式简报；校验不过不得交付。
 
 ## 产出物
 

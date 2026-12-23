@@ -56,9 +56,14 @@ class AuditClaimsTests(unittest.TestCase):
         self.assertTrue(any(item.code == "RESULT_LANGUAGE" for item in findings))
 
     def test_placeholder_is_error(self) -> None:
-        text = "1. 一种方法，其特征在于[待确认：步骤未写]包括采集。\n"
-        codes = {item.code for item in audit(text) if item.level == "ERROR"}
-        self.assertIn("PLACEHOLDER", codes)
+        for marker in ("[待确认：步骤未写]", "【待确认】", "[待补充]", "（待填写）",
+                       "[ TO CONFIRM: value ]", "【to_confirm】", "{TBD}", "［待核实］"):
+            with self.subTest(marker=marker):
+                text = f"1. 一种方法，其特征在于{marker}包括采集。\n"
+                self.assertIn("PLACEHOLDER", {item.code for item in audit(text) if item.level == "ERROR"})
+        self.assertIn("PLACEHOLDER", {item.code for item in audit("【待确认】\n" + GOOD)})
+        normal = "1. 一种装置，其特征在于，发送待确认信号至壳体（1）。"
+        self.assertNotIn("PLACEHOLDER", {item.code for item in audit(normal)})
 
     def test_second_independent_system_skips_no_reference(self) -> None:
         text = """

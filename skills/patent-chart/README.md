@@ -11,8 +11,8 @@
 <tr><th align="left" nowrap width="1%">能力</th><th align="left">说明</th></tr>
 </thead>
 <tbody>
-<tr><td nowrap width="1%"><strong>对照原语</strong></td><td>行是 Fk，列是对照对象；每格摘录、对应说明、覆盖强弱、可点出处</td></tr>
-<tr><td nowrap width="1%"><strong>收集材料</strong></td><td>对话里锁定类型、左列、右列；不够就按题问，<strong>不齐不分析</strong>。收齐后写入会话目录 <code>intake.json</code></td></tr>
+<tr><td nowrap width="1%"><strong>逐格对照</strong></td><td>行是 Fk，列是对照对象；核验状态与覆盖强度分开，附摘录、对应说明和具体出处。缺格待核，不表示未披露，也不能据此排除 FTO 候选</td></tr>
+<tr><td nowrap width="1%"><strong>收集材料</strong></td><td>一次提取类型、左列、右列，只问缺项，<strong>不齐不分析</strong>。收齐后写入会话目录 <code>intake.json</code></td></tr>
 <tr><td nowrap width="1%"><strong>派工</strong></td><td>先读对方 SKILL.md，再按其流程跑该包工具；缺特征清单走解读，补 D 走检索。对照表调用解读时不因 Obsidian 暂停</td></tr>
 <tr><td nowrap width="1%"><strong>交付</strong></td><td><strong>对照表 HTML 主交付</strong>（文件名 <code>对照表-{场景}-{时间戳}.html</code>，单文件可分发、双击即开；对照表 / 总览 / 权项读法 / 图例；无效加路径备忘、FTO 加风险清单、侵权加证据缺口、审查答复加驳回映射）；<code>chart.json</code> 机读底稿。主交付是 html，同目录另有 <code>intake.json</code>。不出 Excel</td></tr>
 </tbody>

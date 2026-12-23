@@ -95,16 +95,13 @@ def _norm_key(raw: str) -> str:
 
 
 def _to_float(v: Any) -> float | None:
-    if isinstance(v, bool):
+    if isinstance(v, bool) or not isinstance(v, (int, float, str)):
         return None
-    if isinstance(v, (int, float)):
-        return float(v)
-    if isinstance(v, str):
-        try:
-            return float(v.strip())
-        except ValueError:
-            return None
-    return None
+    try:
+        n = float(v)
+    except (ValueError, OverflowError):
+        return None
+    return n if math.isfinite(n) else None
 
 
 def given_map(given: dict[str, Any] | None) -> dict[str, float]:
@@ -275,18 +272,15 @@ def eval_equation(
         return {"status": status, "reason": err, "lhs": lhs}
     expected_map = given_map(result) if isinstance(result, dict) else {}
     lhs_key = _norm_key(lhs)
-    if lhs_key not in expected_map:
-        if len(expected_map) == 1:
-            expected = next(iter(expected_map.values()))
-        else:
-            return {
-                "status": "skip",
-                "reason": f"result 中无与左端 {_norm_key(lhs)} 对应的键",
-                "lhs": lhs,
-                "got": got,
-            }
-    else:
-        expected = expected_map[lhs_key]
+    # 一组数值例可供多条式使用；不能把唯一一个结果拿来核对其他左端。
+    if not lhs_key or lhs_key not in expected_map:
+        return {
+            "status": "skip",
+            "reason": f"result 中无与左端 {lhs} 对应的有限数",
+            "lhs": lhs,
+            "got": got,
+        }
+    expected = expected_map[lhs_key]
     if close_enough(got, expected, rel=rel):
         return {"status": "ok", "lhs": lhs, "got": got, "expected": expected}
     return {

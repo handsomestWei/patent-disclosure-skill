@@ -4,12 +4,14 @@
 
 **读交底第五章的 5.1 / 5.2**：已按删除测试分好 **5.1 必要技术特征**（带 Fk 编号与「对应 3.x / Sx / Mx / 式 (n)」）与 **5.2 优选特征**。独立权项取 **5.1**，从属树取 **5.2**，**不要**重新自行判断必要性。
 
-落盘 `application_plan.yaml`（合同见 `references/schemas/application_plan.schema.yaml`）。`open_questions` 只进问题清单。
+落盘 `application_plan.yaml`（合同见 `references/schemas/application_plan.schema.yaml`），保存 `material_gate.md` 的 `evidence`。若 5.1、5.2 与材料或逐式允许用途冲突，列明原句、缺口和影响，不把未核内容写成限定，也不静默改变保护策略。`open_questions` 只进问题清单。
+
+按合同「逐特征溯源」在 `claim_support` 登记证据原件。提交前只取门禁选定的交底；已提交的修改和分案用 `as_filed`，只认首次提交的原始申请，状态不明先核实。对每份原件运行 `python skills/patent-application/tools/check_claim_support.py --index <文件>` 取得版本摘要与行号。先找单个特征及其组合如何披露，成文后将实际限定逐一填入 `claim_tree`，不能把区别特征 Fk 当作全部必要特征。
 
 ## 独立权项
 
 - 发明：第五章主线是方法就先写方法独立权项（步骤一、步骤二…，与主流程图同序）。独权只卡住**必要技术特征**，不要把优选参数、数值、分支塞进权利要求 1。
-- 同时要求系统则写第二条独立权项，只写模块名，不写附图标记。不要自动再堆介质/程序权要。
+- 同时要求系统则写第二条独立权项，写模块名与必要的连接或功能关系，不写附图标记。不要自动再堆介质/程序权要。
 - 实用新型：只写产品独立权项；件号与 `structure_schema.parts` 同一张表。
 
 ## 从属树（必做）

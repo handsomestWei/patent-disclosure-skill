@@ -103,6 +103,7 @@ main { min-width: 0; padding: 16px 22px 72px; }
 .sbar i.mid, .dot.mid { background: var(--s-mid); }
 .sbar i.weak, .dot.weak { background: var(--s-weak); }
 .sbar i.none, .dot.none { background: var(--s-none); }
+.sbar i.unknown, .dot.unknown, .sq.unknown { background: var(--warn-line); border-color: var(--warn-ink); }
 .counts { display: flex; gap: 12px; margin-top: 8px; font-size: 12px; color: var(--ink-2); flex-wrap: wrap; }
 .counts span { display: inline-flex; align-items: center; gap: 5px; }
 .dot { width: 8px; height: 8px; border-radius: 2px; display: inline-block; flex: none; }
@@ -214,6 +215,8 @@ td.ev.dim { opacity: .32; }
 .badge.mid { background: var(--s-mid); color: var(--s-mid-ink); }
 .badge.weak { background: var(--s-weak); color: var(--s-weak-ink); }
 .badge.none { background: var(--s-none); color: var(--s-none-ink); }
+.ev.unknown { --sc: var(--warn-line); }
+.badge.unknown, .heat.unknown { background: var(--warn-bg); color: var(--warn-ink); border: 1px dashed var(--warn-line); }
 .badge.risk-high { background: var(--s-weak); color: var(--s-weak-ink); }
 .badge.risk-mid { background: var(--s-mid); color: var(--s-mid-ink); }
 .badge.risk-low { background: var(--s-none); color: var(--s-none-ink); }

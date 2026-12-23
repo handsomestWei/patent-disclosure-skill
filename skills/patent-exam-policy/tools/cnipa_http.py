@@ -20,9 +20,9 @@ ITEM_RE = re.compile(
 )
 TOTAL_RE = re.compile(r"totalRecord\s*:\s*(\d+)")
 UNIT_RE = re.compile(r"unitid\s*[:=]\s*['\"]?(\d+)", re.I)
-TAG_RE = re.compile(r"<script[\s\S]*?</script>|<style[\s\S]*?</style>|<[^>]+>", re.I)
+TAG_RE = re.compile(r"<!--[\s\S]*?-->|<script[\s\S]*?</script>|<style[\s\S]*?</style>|<[^>]+>", re.I)
 WS_RE = re.compile(r"\s+")
-PUB_RE = re.compile(r"发布时间[：:]\s*(\d{4}-\d{2}-\d{2})")
+PUB_RE = re.compile(r"发布时间\s*[：:]\s*(\d{4}-\d{2}-\d{2})")
 TITLE_RE = re.compile(r"<title>(.*?)</title>", re.S | re.I)
 
 
@@ -116,8 +116,9 @@ def strip_text(html: str) -> str:
 def parse_article(html: str) -> dict[str, str]:
     title_m = TITLE_RE.search(html)
     title = WS_RE.sub(" ", unescape(title_m.group(1))).strip() if title_m else ""
-    pub_m = PUB_RE.search(html)
-    text = strip_text(html)
+    body = re.search(r"<body\b[^>]*>(.*?)(?:</body>|$)", html, re.I | re.S)
+    text = strip_text(body.group(1) if body else TITLE_RE.sub("", html))
+    pub_m = PUB_RE.search(text)
     excerpt = ""
     for needle in ("国家知识产权局令", "现予公布", "为贯彻落实", "现将", "第一条"):
         i = text.find(needle)
@@ -126,4 +127,9 @@ def parse_article(html: str) -> dict[str, str]:
             break
     if not excerpt and len(text) > 80:
         excerpt = text[max(0, text.find("发布时间")) : max(0, text.find("发布时间")) + 220] or text[:220]
-    return {"title": title, "published_on": pub_m.group(1) if pub_m else "", "excerpt": excerpt.strip()}
+    return {
+        "title": title,
+        "published_on": pub_m.group(1) if pub_m else "",
+        "excerpt": excerpt.strip(),
+        "body_text": text,
+    }

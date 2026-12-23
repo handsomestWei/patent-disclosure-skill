@@ -33,6 +33,7 @@ from pathlib import Path
 
 try:
     from shared.common import (
+        before_description_heading,
         extract_application_number,
         extract_assignees,
         extract_cited_pub_numbers,
@@ -50,6 +51,7 @@ try:
     )
 except ImportError:
     from tools.patent_reader.shared.common import (
+        before_description_heading,
         extract_application_number,
         extract_assignees,
         extract_cited_pub_numbers,
@@ -97,7 +99,10 @@ def split_claims_block(text: str) -> list[dict]:
         re.I | re.DOTALL,
     )
     block = m.group(2) if m else text
-    # 在说明书开始前截断
+    # 独占一行的标题是明确边界，不受后面启发式的 50 字阈值限制。
+    first_claim = re.search(r"(?m)^\s*\d+\s*[.．、]", block)
+    if first_claim:
+        block = before_description_heading(block[first_claim.start():])
     for stop in ("说明书", "技术领域", "【书式", "附图说明"):
         idx = block.find(stop)
         if idx > 50:

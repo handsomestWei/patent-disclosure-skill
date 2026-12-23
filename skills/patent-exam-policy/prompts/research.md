@@ -1,7 +1,7 @@
 # 政策简报 · 检索与官网抓取
 
 前置：已 Read `guardrails.md`、`intake.md`。  
-**先跑** `python skills/patent-exam-policy/tools/fetch_sources.py`（默认近 24 个月基线），再 **`Read` 最新一份** `outputs/exam-policy/snapshots/FETCH-*.json` 与 `skills/patent-exam-policy/references/sources.yaml`。
+**先跑** `python skills/patent-exam-policy/tools/fetch_sources.py`（默认近 24 个月基线），再 **`Read` 本次命令打印的 `FETCH_JSON` 文件** 及 `skills/patent-exam-policy/references/sources.yaml`。离线复核已有简报时只读其指定的本地快照，不以其他批次替代。
 
 ## 目标
 
@@ -48,7 +48,7 @@ B 源规则：国知局新闻发布会、条法司 / 审查业务管理部答记
 ## 检索动作（须实际执行）
 
 1. **跑采集脚本**：`fetch_sources.py` 读栏目（解 gzip、解析 CDATA 列表）、探文本锚点、写种子健康与漏斗前两级。  
-2. **核快照**：对进简报的条目打开正文（脚本已给摘录的仍须抽可核验句）；附件 PDF 读不到就标 `fetch_status: attach`，不要假装读过。  
+2. **核快照**：对进简报的条目打开正文。仅 `kind: document`、`status: ok`、HTTP 200 的 `seeds[]` 可作原文；栏目 `items[].url/date` 只能作线索。补抓时将需用的正文与原有文档一起作为 `document` 种子传给 `fetch_sources.py --sources`，保持 A/B 分层；不可直接在快照里补写引文。附件 PDF 读不到就标 `fetch_status: attach`。
 3. **打开 B 栏目**：`layer_b` 每趟至少扫列表标题；与交底写法或申请书式相关的再点正文。司法 / 案例默认进另议。  
 4. **`WebSearch`** 补时间窗内新稿（可加当前年与上一年），关键词见 `search_hints`。**实用新型明显创造性、局部外观、GUI、相似外观、实施细则、司法解释、典型案例**不得漏搜。命中后同样打开正文。  
 5. **施行日历**：在 `col99` 部门规章列出「已公布、施行日未到」以及窗内新施行的局令。第 84、85 号是样板（见 `calendar_examples`）。署名日与挂网日分开写。  
@@ -80,5 +80,7 @@ B 源规则：国知局新闻发布会、条法司 / 审查业务管理部答记
 
 ## 抓取记录
 
-对每个采用的 URL 记录：标题、发布或施行日、抓取日、层（A/B/另议）、轨道、标签、证据等级、增量、一句话摘要。  
+对每个采用的 URL 记录：标题、发布或施行日、抓取日、层（A/B/另议）、轨道、标签、证据等级、增量、一句话摘要。
+
+`verified` 采用同一文档的 `final_url`、`body_text` 内连续引文（旧快照仅可用 `excerpt`）、`published_on` 挂网日。署名日和施行日另找正文中的署名、施行表述，不从种子标题、URL、会议日或抓取日推断。缺证据先补抓，否则标 `unverified`；B 层正文即使核准也不得提升为 A 级。
 **摘要必须能被该 URL 正文支持**；不得脑补未出现的条款编号。

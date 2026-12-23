@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
@@ -16,8 +17,14 @@ from analyze.claim_features import (
     render_section4_tables,
     upsert_feature_sections,
     validate_claim_features,
+    validate_claim_features_file,
 )
+from analyze.lint_patent_note import main as lint_main
 from analyze.validate_claim_features import main as validate_main
+from extract.extract_patent_text import main as extract_main, sections_from_text
+from extract.fetch_gp_fulltext import write_outputs
+from google_patents import parse_detail_html
+from vault import write_patent_obsidian_note as writer
 
 
 def _sample() -> dict:
@@ -49,6 +56,9 @@ class ClaimFeaturesTests(unittest.TestCase):
         result = validate_claim_features(_sample())
         self.assertTrue(result["passed"])
         self.assertEqual(result["count"], 2)
+        self.assertEqual(result["verification"], "unverified")
+        self.assertEqual(result["checks"][0]["claim_text"], "unverified")
+        self.assertEqual(result["checks"][0]["desc_paras"], "unverified")
 
     def test_duplicate_id_fails(self) -> None:
         raw = _sample()
@@ -95,6 +105,197 @@ class ClaimFeaturesTests(unittest.TestCase):
             self.assertEqual(validate_main(["-i", str(path), "--write"]), 0)
             data = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(data["features"][0]["desc_paras"], ["0021"])
+            self.assertNotIn("checks", data)
+            report = json.loads(Path(str(path) + ".lint.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["verification"], "unverified")
+
+
+class ClaimEvidenceTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.raw = _sample()
+        self.pub = self.raw["pub_number"]
+        self.manifest = {"pub_number": self.pub, "evidence_scope": "full_text"}
+        self.claims = {1: "壳 体 与端\n盖围出冷却腔；冷却板分区流道。", 2: "所述流道设有阀门。"}
+        self.desc = {"pub_number": self.pub, "paragraphs": {"21": "段一", "0022": "段二", "0023": "段三"}}
+
+    def validate(self) -> dict:
+        return validate_claim_features(
+            self.raw, manifest=self.manifest, claims=self.claims, description_paragraphs=self.desc,
+        )
+
+    def test_match_ocr_and_cited_numbers_only(self) -> None:
+        self.manifest["pub_number"] = " cn 219812345 u "
+        self.raw["features"][0]["desc_paras"] = ["说明书 [0021]"]
+        report = self.validate()
+        self.assertEqual(report["verification"], "verified")
+        self.assertEqual(report["checks"][0]["claim_text"], "verified")
+        self.assertEqual(report["checks"][0]["desc_paras"], "present")
+        self.assertEqual(report["data"]["features"][0]["desc_paras"], ["0021"])
+
+    def test_wrong_claim_and_missing_claim(self) -> None:
+        self.raw["features"][0]["text"] = "流道设有阀门"
+        self.raw["features"][1]["claim_no"] = 7
+        report = self.validate()
+        self.assertFalse(report["passed"])
+        self.assertIn("claim_text_mismatch:F1:claim_1", report["issues"])
+        self.assertIn("claim_not_found:F2:claim_7", report["issues"])
+
+    def test_missing_or_malformed_paragraph_does_not_disappear(self) -> None:
+        self.raw["features"][1]["desc_paras"] = ["0022", "[9999]", "伪段号", "0023"]
+        report = self.validate()
+        self.assertEqual(report["verification"], "failed")
+        self.assertIn("desc_para_not_found:F2:9999", report["issues"])
+        self.assertIn("bad_desc_para:F2:伪段号", report["issues"])
+
+    def test_empty_or_unbound_paragraph_is_not_verified(self) -> None:
+        for desc in ({}, {"pub_number": self.pub, "paragraphs": {}}, self.desc["paragraphs"],
+                     {**self.desc, "paragraphs": {**self.desc["paragraphs"], "21": " "}}):
+            with self.subTest(desc=desc):
+                report = validate_claim_features(
+                    self.raw, claims=self.claims, manifest=self.manifest, description_paragraphs=desc,
+                )
+                self.assertEqual(report["verification"], "unverified")
+                self.assertEqual(report["checks"][0]["claim_text"], "verified")
+                self.assertEqual(report["checks"][0]["desc_paras"], "unverified")
+
+    def test_publication_and_version_conflicts(self) -> None:
+        for kwargs in (
+            {"manifest": {"pub_number": "CN219812345A"}},
+            {"description_paragraphs": {**self.desc, "pub_number": "CN219812346U"}},
+            {"claims": {"manifest": {"pub_number": "CN219812345B"}, "claims": []}},
+            {"raw_sections": [{"kind": "claim", "number": 1, "pub_number": "CN219812345A", "text": "壳体"}]},
+            {"manifest": {**self.manifest, "version": "授权"}, "description_paragraphs": {**self.desc, "version": "公开"}},
+            {"manifest": {**self.manifest, "kind_code": "B"}},
+        ):
+            with self.subTest(kwargs=kwargs):
+                evidence = {"manifest": self.manifest, "claims": self.claims, "description_paragraphs": self.desc}
+                report = validate_claim_features(self.raw, **{**evidence, **kwargs})
+                self.assertFalse(report["passed"])
+                self.assertIn("mismatch", report["issues"][0])
+                self.assertEqual(report["checks"][0]["claim_text"], "unverified")
+
+    def test_unidentified_or_abstract_only_is_not_evidence(self) -> None:
+        for meta in (
+            {}, {**self.manifest, "evidence_scope": "abstract_only"},
+            {**self.manifest, "claims_parse_failed": True},
+        ):
+            with self.subTest(meta=meta):
+                result = validate_claim_features(
+                    self.raw, claims=self.claims, manifest=meta, description_paragraphs=self.desc,
+                )
+                self.assertEqual(result["verification"], "unverified")
+                self.assertEqual(result["checks"][0]["claim_text"], "unverified")
+        self.raw["pub_number"] = self.manifest["pub_number"] = self.desc["pub_number"] = "CN219812345"
+        self.assertEqual(self.validate()["verification"], "unverified")
+
+    def test_english_word_boundaries_and_original_language(self) -> None:
+        pub = "JP7371268B2"
+        html = Path(__file__).parent / "fixtures" / "google_patents" / f"detail_{pub}.html"
+        detail = parse_detail_html(html.read_text(encoding="utf-8"), pub=pub, url=f"https://example.org/{pub}")
+        self.raw["pub_number"] = pub
+        for feat, phrase in zip(self.raw["features"], ("positive electrode\n  sheet", "リチウムイオン二次電池")):
+            feat.update(text=phrase, desc_paras=[])
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            paths = write_outputs(detail, root)
+            paths["sections"].unlink()  # 只剩真实 bundle.claims，含英文译文和日文原文
+            path = root / "claim_features.json"
+            path.write_text(json.dumps(self.raw), encoding="utf-8")
+            report = validate_claim_features_file(path)
+            self.assertEqual(report["verification"], "verified")
+            self.assertEqual([c["matched_field"] for c in report["checks"]], ["text", "text_original"])
+            for feat, phrase in zip(self.raw["features"], ("positiveelectrode sheet", "ectrode sheet")):
+                feat["text"] = phrase
+            path.write_text(json.dumps(self.raw), encoding="utf-8")
+            report = validate_claim_features_file(path)
+            self.assertEqual([c["claim_text"] for c in report["checks"]], ["mismatch", "mismatch"])
+
+    def test_description_cannot_leak_into_last_short_claim(self) -> None:
+        text = "权利要求书\n1.一种装置。\n2.根据权利要求1所述的装置，设有阀门。\n说 明 书\n[0021]仅说明书中的风机。"
+        sections, claims = sections_from_text(text, self.pub, False)
+        self.assertEqual(claims[1]["text"], "根据权利要求1所述的装置，设有阀门。")
+        # 旧版 RUN 的短权项可能已混入后面的说明书。
+        sections[1]["text"] += "\n说明书\n[0021]仅说明书中的风机。"
+        self.raw["features"] = [{"claim_no": 2, "text": "仅说明书中的风机"}]
+        report = validate_claim_features(self.raw, manifest=self.manifest, raw_sections=sections)
+        self.assertIn("claim_text_mismatch:F1:claim_2", report["issues"])
+
+    def test_conflicting_claim_sources_cannot_be_pooled(self) -> None:
+        for row in (
+            {"section_id": "claim_2", "number": 1, "text": self.claims[1]},
+            {"section_id": "claim_1", "number": 1, "text": self.claims[2]},
+        ):
+            with self.subTest(row=row):
+                result = validate_claim_features(
+                    self.raw, manifest=self.manifest, claims=self.claims,
+                    raw_sections=[{"kind": "claim", **row}],
+                )
+                self.assertEqual(result["verification"], "failed")
+                self.assertIn("conflict", result["issues"][0])
+
+    def test_extract_cli_and_truncated_preview(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            src = root / "patent.txt"
+            run = root / "run"
+            src.write_text(
+                "摘要\n一种包括其他权项特征的装置，其摘要并不能证明权项有此特征。\n权利要求书\n"
+                "1.一种装置，" + "带有壳体，" * 45 + self.claims[1] + "\n2." + self.claims[2]
+                + "\n说明书\n[0021]第一段\n[0022]第二段\n[0023]第三段",
+                encoding="utf-8",
+            )
+            self.assertEqual(extract_main(["-i", str(src), "-o", str(run), "--pub-number", self.pub]), 0)
+            (run / "synthesis_bundle.json").unlink()
+            path = root / "claim_features.json"
+            path.write_text(json.dumps(self.raw), encoding="utf-8")
+            argv = ["-i", str(path), "--workdir", str(run), "--write"]
+            self.assertEqual(validate_main(argv), 0)
+            lint = root / "claim_features.json.lint.json"
+            self.assertEqual(json.loads(lint.read_text(encoding="utf-8"))["verification"], "verified")
+            self.raw["features"][0]["text"] = "其他权项特征"
+            before = json.dumps(self.raw)
+            path.write_text(before, encoding="utf-8")
+            self.assertEqual(validate_main(argv), 1)
+            self.assertEqual(path.read_text(encoding="utf-8"), before)
+            (run / "raw_sections.jsonl").unlink()
+            self.raw["features"][0]["text"] = "一种装置"  # 预览里有它，但已丢失完整权项
+            path.write_text(json.dumps(self.raw), encoding="utf-8")
+            self.assertEqual(validate_main(argv), 0)
+            report = json.loads(lint.read_text(encoding="utf-8"))
+            self.assertEqual(report["verification"], "unverified")
+            self.assertTrue(all(c["claim_text"] == "unverified" for c in report["checks"]))
+
+    def test_lint_and_writer_recheck_even_with_stale_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            note, manifest, tree = root / "note.md", root / "source_manifest.json", root / "claim_tree.json"
+            note.write_text("## 四、独立权利要求精读\nF1 F2\n## 五、专利内术语表\n", encoding="utf-8")
+            manifest.write_text(json.dumps(self.manifest), encoding="utf-8")
+            tree.write_text("{}", encoding="utf-8")
+            (root / "claim_features.json").write_text(json.dumps(self.raw), encoding="utf-8")
+            (root / "description_paragraphs.json").write_text(
+                json.dumps({**self.desc, "paragraphs": {"0021": "仅第一段"}}), encoding="utf-8",
+            )
+            lint = root / "lint.json"
+            lint_main(["--note", str(note), "--manifest", str(manifest), "--claim-tree", str(tree),
+                       "--output", str(lint)])
+            report = json.loads(lint.read_text(encoding="utf-8"))
+            self.assertIn("claim_features:desc_para_not_found:F2:0023", report["issues"])
+            self.assertEqual(report["claim_features_verification"], "failed")
+            lint.write_text('{"passed":true}', encoding="utf-8")
+            with patch.object(writer, "runtime_config") as config:
+                self.assertEqual(writer.main([
+                    "--content-file", str(note), "--manifest", str(manifest),
+                    "--workdir", str(root), "--lint-json", str(lint),
+                ]), 1)
+                config.assert_not_called()
+
+    def test_note_marks_unverified_rows_without_mutating_handoff(self) -> None:
+        report = validate_claim_features(self.raw)
+        content = "## 四、独立权利要求精读\n\n## 五、专利内术语表\n\n## 六、特征对照\n\n"
+        rendered = upsert_feature_sections(content, report["data"], checks=report["checks"])
+        self.assertEqual(rendered.count("F1（权项原文未核、段号未核）"), 2)
+        self.assertEqual(report["data"]["features"][0]["feature_id"], "F1")
 
 
 if __name__ == "__main__":

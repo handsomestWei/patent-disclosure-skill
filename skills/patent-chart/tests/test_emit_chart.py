@@ -12,7 +12,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
 from emit_chart import (
     DISCLAIMER,
-    NONE_ANALYSIS,
     _find_reader_by_pub,
     chart_html_name,
     chart_warnings,
@@ -82,6 +81,26 @@ def _payload() -> dict:
     }
 
 
+def _with_description(raw: dict, folder: Path, paragraphs: dict | None = None) -> dict:
+    path = folder / "description_paragraphs.json"
+    data = {
+        "pub_number": raw["columns"][0]["pub_number"],
+        "paragraphs": paragraphs or {"0021": raw["cells"][0]["quote"]},
+    }
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    raw["columns"][0]["path"] = str(path)
+    return raw
+
+
+def _product(scene: str = "fto") -> dict:
+    raw = _payload()
+    raw["scene"] = scene
+    raw["columns"] = [{"id": "D1", "label": "冷却器 A 型", "source_url": "https://example.invalid/a"}]
+    for c in (raw["cells"][0], raw["cells"][2]):
+        c.update(verification="已核", cite="A 型产品手册第 3 页 · 结构", desc_para="", source_url="")
+    return raw
+
+
 def _html_data(path: Path) -> dict:
     text = path.read_text(encoding="utf-8")
     match = re.search(r'<script id="chart-data" type="application/json">(.*?)</script>', text, re.S)
@@ -95,7 +114,8 @@ def _html_text(path: Path) -> str:
 
 class EmitChartTests(unittest.TestCase):
     def test_md_has_disclaimer_and_pending(self) -> None:
-        text = render_chart_md(normalize_chart(_payload()))
+        with tempfile.TemporaryDirectory() as tmp:
+            text = render_chart_md(normalize_chart(_with_description(_payload(), Path(tmp))))
         self.assertIn("不构成法律意见", text)
         self.assertIn("F3 × D1", text)
         self.assertIn("| F1 |", text)
@@ -116,7 +136,8 @@ class EmitChartTests(unittest.TestCase):
 
     def test_bundle_html_not_xlsx(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            paths = write_chart_bundle(_payload(), output_dir=Path(tmp), case_id="demo", offline=True)
+            raw = _with_description(_payload(), Path(tmp))
+            paths = write_chart_bundle(raw, output_dir=Path(tmp), case_id="demo", offline=True)
             self.assertTrue(paths["html"].is_file())
             self.assertTrue(paths["json"].is_file())
             self.assertFalse((paths["dir"] / "chart.md").exists())
@@ -132,6 +153,7 @@ class EmitChartTests(unittest.TestCase):
             self.assertEqual(data["meta"]["scene"], "invalidity")
             self.assertEqual(data["meta"]["scene_zh"], "无效对照")
             self.assertEqual(data["cells"]["F1|D1"]["s"], "强")
+            self.assertEqual(data["cells"]["F1|D1"]["verification"], "摘录相符")
             self.assertIn("0021", data["cells"]["F1|D1"]["paras"])
             claim2 = next(c for c in data["claims"] if c["no"] == 2)
             self.assertFalse(claim2["ind"])
@@ -207,6 +229,7 @@ class EmitChartTests(unittest.TestCase):
             },
         ]
         with tempfile.TemporaryDirectory() as tmp:
+            _with_description(raw, Path(tmp), {"0009": para})
             paths = write_chart_bundle(raw, output_dir=Path(tmp), case_id="clip", offline=True)
             data = _html_data(paths["html"])
         clip1 = data["cells"]["F1|D1"]["clip"] or data["cells"]["F1|D1"]["quote"]
@@ -279,13 +302,12 @@ class EmitChartTests(unittest.TestCase):
         self.assertNotIn("应当无效", html)
 
     def test_fto_risk_in_html(self) -> None:
-        raw = _payload()
-        raw["scene"] = "fto"
+        raw = _product()
         chart = normalize_chart(raw)
         self.assertEqual(chart["cells"][0]["risk"], "高")
         self.assertTrue(chart["cells"][0]["review_required"])
-        self.assertEqual(chart["cells"][1]["risk"], "未见")
-        self.assertFalse(chart["cells"][1]["review_required"])
+        self.assertEqual(chart["cells"][1]["risk"], "待核")
+        self.assertTrue(chart["cells"][1]["review_required"])
         with tempfile.TemporaryDirectory() as tmp:
             paths = write_chart_bundle(raw, output_dir=Path(tmp), case_id="fto", offline=True)
             data = _html_data(paths["html"])
@@ -299,15 +321,14 @@ class EmitChartTests(unittest.TestCase):
         self.assertNotIn("构成侵权", html)
 
     def test_infringement_gap_view(self) -> None:
-        raw = _payload()
-        raw["scene"] = "infringement"
+        raw = _product("infringement")
         with tempfile.TemporaryDirectory() as tmp:
             paths = write_chart_bundle(raw, output_dir=Path(tmp), case_id="eou", offline=True)
             html = _html_text(paths["html"])
             data = _html_data(paths["html"])
         self.assertEqual(data["meta"]["scene"], "infringement")
         self.assertEqual(data["cells"]["F4|D1"]["miss"], ["密封圈"])
-        self.assertEqual(data["cells"]["F3|D1"]["s"], "无")
+        self.assertEqual(data["cells"]["F3|D1"]["s"], "待核")
         self.assertIn("密封圈", html)
         self.assertNotIn("构成侵权", html)
 
@@ -332,6 +353,7 @@ class EmitChartTests(unittest.TestCase):
             "source_url": "",
         }
         raw["cells"][0]["column_id"] = "S1"
+        raw["cells"][0]["verification"] = "已核"
         raw["cells"][0]["cite"] = "§10.1"
         raw["cells"][0]["desc_para"] = ""
         raw["cells"][1]["column_id"] = "S1"
@@ -341,6 +363,7 @@ class EmitChartTests(unittest.TestCase):
             data = _html_data(paths["html"])
         self.assertEqual(data["docs"][0]["kind"], "standard")
         self.assertEqual(data["meta"]["scene"], "sep")
+        self.assertEqual(data["cells"]["F1|S1"]["s"], "强")
         self.assertEqual(data["sources"]["S1"]["kind"], "excerpt")
         self.assertTrue(data["sources"]["S1"]["paras"])
 
@@ -385,12 +408,140 @@ class EmitChartTests(unittest.TestCase):
         self.assertIn("script-src 'unsafe-inline'", html)
         self.assertNotIn("http://api.github.com", html)
 
-    def test_none_cell_gets_analysis(self) -> None:
-        chart = normalize_chart(_payload())
-        none = next(cell for cell in chart["cells"] if cell["feature_id"] == "F3")
-        self.assertEqual(none["strength"], "无")
-        self.assertEqual(none["analysis"], NONE_ANALYSIS)
-        self.assertTrue(none["analysis"].startswith("对应："))
+    def test_unknown_never_becomes_a_negative_finding(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for fields in ({}, {"strength": "无"}, {"strength": "无法判断"}, {"strength": "强"},
+                           {"strength": "无", "analysis": "对应：对照材料未见该限定。\n差别：该特征未记载。\n依据：已核对照原文。"}):
+                with self.subTest(fields=fields):
+                    raw = _payload()
+                    raw["features"] = raw["features"][:1]
+                    raw["cells"] = [{"feature_id": "F1", "column_id": "D1", **fields}]
+                    paths = write_chart_bundle(raw, into=Path(tmp), offline=True)
+                    text = _html_text(paths["html"])
+                    cell = json.loads(paths["json"].read_text(encoding="utf-8"))["cells"][0]
+                    self.assertEqual((cell["strength"], cell["verification"]), ("待核", "未核"))
+                    self.assertTrue(cell["review_required"])
+                    self.assertEqual(cell["analysis"], "")
+                    self.assertNotIn("已核对照原文", text)
+                    self.assertNotIn("该特征未记载", text)
+                    self.assertIn("待核 · 未核", text.split("</noscript>")[0])
+                    view = _html_data(paths["html"])["cells"]["F1|D1"]
+                    self.assertEqual((view["s"], view["verification"]), ("待核", "未核"))
+                    self.assertEqual(view["review_reason"], cell["review_reason"])
+
+    def test_no_documents_or_missing_cells(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            raw = _product()
+            raw["cells"] = raw["cells"][:1]
+            paths = write_chart_bundle(raw, into=Path(tmp))
+            data = _html_data(paths["html"])
+            cells = json.loads(paths["json"].read_text(encoding="utf-8"))["cells"]
+            self.assertEqual(len(cells), 3)
+            self.assertEqual(data["cells"]["F3|D1"]["s"], "待核")
+            self.assertTrue(data["cells"]["F3|D1"]["review"])
+            self.assertIn("缺格", cells[1]["review_reason"])
+            raw["columns"] = []
+            paths = write_chart_bundle(raw, into=Path(tmp))
+            self.assertEqual(_html_data(paths["html"])["docs"], [])
+            self.assertIn("缺少对照对象，待核", _html_text(paths["html"]))
+            self.assertNotIn("已核对照原文", _html_text(paths["html"]))
+            self.assertTrue(all(c["strength"] == "待核" for c in normalize_chart(raw)["cells"]))
+
+    def test_verification_is_separate_from_strength(self) -> None:
+        for status, strength, expected in [
+            ("未取得", "强", "待核"), ("未核", "中", "待核"), ("不详", "强", "待核"),
+            ("已核", "非法", "待核"), ("已核", "无", "待核"), ("明确不同", "强", "待核"),
+            ("核过未见", "无", "无"), ("明确不同", "无", "无"), ("已核", "中", "中"),
+        ]:
+            with self.subTest(status=status, strength=strength):
+                raw = _product()
+                item = raw["cells"][0]
+                item.update(verification=status, strength=strength, analysis="手册第 3 页只列风冷结构。")
+                if status == "核过未见":
+                    item["quote"] = ""
+                chart = normalize_chart(raw)
+                cell = chart["cells"][0]
+                self.assertEqual(cell["strength"], expected)
+                if expected == "待核":
+                    self.assertEqual(cell["verification"], "未取得" if status == "未取得" else "未核")
+                    self.assertEqual(cell["risk"], "待核")
+                    self.assertTrue(cell["review_required"])
+                    self.assertFalse(cell["covered"] or cell["missing"])
+                else:
+                    self.assertEqual(cell["verification"], status)
+                self.assertEqual(normalize_chart(chart)["cells"], chart["cells"])
+
+    def test_manual_sources_need_specific_location_quote_and_verification(self) -> None:
+        for scene, cite in (("fto", "产品手册 · 第 3 页"), ("sep", "§10.1"), ("oa", "附图 2")):
+            for override in ({"cite": ""}, {"cite": "见链接"}, {"quote": ""}, {"verification": ""},
+                             {"strength": "无", "verification": "核过未见", "analysis": ""},
+                             {"strength": "无", "verification": "明确不同", "quote": ""},
+                             {"cite": "https://example.invalid/10.1"}, {}):
+                with self.subTest(scene=scene, override=override):
+                    raw = _product(scene)
+                    raw["cells"][0].update(cite=cite, source_url="https://example.invalid/evidence")
+                    raw["cells"][0].update(override)
+                    cell = normalize_chart(raw)["cells"][0]
+                    self.assertEqual(cell["strength"], "待核" if override else "强")
+
+    def test_text_match_does_not_override_unknown_input(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            raw = _with_description(_payload(), Path(tmp))
+            for fields in ({"strength": None}, {"strength": "无"}, {"strength": "非法"},
+                           {"verification": "未取得"}, {"verification": "未核"}, {"verification": "非法"}):
+                with self.subTest(fields=fields):
+                    raw["cells"][0] = {**_payload()["cells"][0], **fields}
+                    self.assertEqual(normalize_chart(raw)["cells"][0]["strength"], "待核")
+
+    def test_local_paragraph_and_quote_validation_precedes_json_and_html(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            raw = _with_description(_payload(), folder, {"0021": "冷却 空腔由壳体限定。", "0022": "仅公开风机。"})
+            raw["scene"] = "oa"
+            # 实际导出经 intake 回取同版本路径，不能先写出未核的强判断。
+            column = raw["columns"][0]
+            right = {"pub_number": column["pub_number"], "path": column.pop("path")}
+            (folder / "intake.json").write_text(json.dumps({"right": [right]}), encoding="utf-8")
+            for para, cite, quote, expected in [
+                ("21", "[0021]", "冷却空腔", "强"),
+                ("", "[0021][0022]", "仅公开风机", "强"),
+                ("0021", "[0021]", "仅公开风机", "待核"),
+                ("0021", "[0022]", "冷却空腔", "待核"),
+                ("0021", "[0021][0022]", "仅公开风机", "待核"),
+                ("", "[0021][9999]", "冷却空腔", "待核"),
+                ("9999", "", "冷却空腔", "待核"),
+                ("", "", "冷却空腔", "待核"),
+                ("0021", "[0021]", "", "待核"),
+            ]:
+                with self.subTest(para=para, cite=cite, quote=quote):
+                    raw["cells"][0].update(desc_para=para, cite=cite, quote=quote, verification="已核")
+                    paths = write_chart_bundle(raw, into=folder)
+                    cell = json.loads(paths["json"].read_text(encoding="utf-8"))["cells"][0]
+                    data = _html_data(paths["html"])
+                    view = data["cells"]["F1|D1"]
+                    self.assertEqual(cell["strength"], expected)
+                    self.assertEqual(view["s"], expected)
+                    self.assertEqual(view["verification"], cell["verification"])
+                    self.assertEqual(view["review"], expected == "待核")
+                    self.assertEqual(data["sources"]["D1"]["kind"], "patent")
+
+    def test_missing_malformed_and_wrong_version_sources(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            path = folder / "description_paragraphs.json"
+            raw = _payload()
+            raw["columns"][0]["path"] = str(path)
+            raw["cells"][0]["verification"] = "已核"
+            wrong = {"pub_number": "CN216600001B", "paragraphs": {"0021": raw["cells"][0]["quote"] + "错误版本专有内容"}}
+            for body in (None, "{", "[]", json.dumps(wrong), json.dumps({"paragraphs": wrong["paragraphs"]})):
+                with self.subTest(body=body):
+                    if body is not None:
+                        path.write_text(body, encoding="utf-8")
+                    paths = write_chart_bundle(raw, into=folder)
+                    view = _html_data(paths["html"])
+                    self.assertEqual(view["cells"]["F1|D1"]["s"], "待核")
+                    self.assertEqual(view["sources"]["D1"]["kind"], "excerpt")
+                    self.assertNotIn("错误版本专有内容", _html_text(paths["html"]))
 
     def test_find_reader_by_pub_number(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -403,14 +554,75 @@ class EmitChartTests(unittest.TestCase):
             )
             self.assertEqual(_find_reader_by_pub("CN123456A", root), folder)
             self.assertIsNone(_find_reader_by_pub("CN000000A", root))
+            self.assertIsNone(_find_reader_by_pub("CN123456", root))
 
     def test_empty_analysis_warning_skips_none_cells(self) -> None:
         raw = _payload()
         raw["cells"][0]["analysis"] = ""
-        notes = chart_warnings(normalize_chart(raw))
-        joined = " ".join(notes)
+        with tempfile.TemporaryDirectory() as tmp:
+            notes = chart_warnings(normalize_chart(_with_description(raw, Path(tmp))))
+        joined = " ".join(n for n in notes if n.startswith("EMPTY_ANALYSIS:"))
         self.assertIn("EMPTY_ANALYSIS:F1/D1", joined)
         self.assertNotIn("F3/D1", joined)
+        self.assertTrue(any(n.startswith("UNVERIFIED:F3/D1") for n in notes))
+
+
+class OfflineViewTests(unittest.TestCase):
+    def test_missing_cell_in_actual_html_views(self) -> None:
+        """可选浏览器回归：只用已安装的 Chromium，离线打开本次导出的文件。"""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("本机未安装 Playwright")
+        with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
+            if not Path(pw.chromium.executable_path).is_file():
+                self.skipTest("本机未安装 Playwright Chromium")
+            browser = pw.chromium.launch(executable_path=pw.chromium.executable_path, headless=True)
+            page = browser.new_page(offline=True)
+            page.set_default_timeout(3000)
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            for scene, tab in (("fto", "risk"), ("infringement", "gaps"), ("invalidity", "path"),
+                               ("oa", "oa"), ("sep", ""), ("patentability", "")):
+                with self.subTest(scene=scene):
+                    raw = _product(scene)
+                    raw["features"] = raw["features"][:2]
+                    raw["cells"] = raw["cells"][:1]
+                    raw["cells"][0]["cite"] = "§10.1" if scene == "sep" else "图 2"
+                    path = write_chart_bundle(raw, into=Path(tmp))["html"]
+                    page.goto(path.as_uri())
+                    summary = page.locator("#summary").inner_text()
+                    self.assertIn("1/2", summary)
+                    self.assertIn("待核 · 保留候选" if scene == "fto" else "待核 1 格", summary)
+                    for name in filter(None, ("chart", "matrix", "claims", tab)):
+                        page.locator(f'[data-view="{name}"]').click()
+                        text = page.locator("#view").inner_text()
+                        self.assertIn("待核", text)
+                        self.assertNotIn("不构成落入候选", text)
+                        self.assertNotIn("未见对应原文", text)
+                    page.locator('[data-view="chart"]').click()
+                    page.locator('td.ev[data-f="F3"]').click()
+                    detail = page.locator("#drawer.open #dr-body")
+                    detail.wait_for(state="visible")
+                    self.assertIn("缺格", detail.inner_text())
+                    page.keyboard.press("Escape")
+                    page.locator('#filters [data-act="pending"]').click()
+                    self.assertTrue(page.locator('#row-F3').is_visible())
+                    self.assertEqual(page.locator('#row-F1').is_visible(), scene in ("fto", "infringement"))
+            raw = _product()
+            raw["cells"][1].update(verification="核过未见", cite="A 型手册第 3 页", analysis="只核过手册第 3 页。")
+            page.goto(write_chart_bundle(raw, into=Path(tmp) / "negative")["html"].as_uri())
+            self.assertIn("核过未见", page.locator('#row-F3').inner_text())
+            self.assertIn("须人审", page.locator("#summary").inner_text())
+            raw["cells"][1].update(verification="已核", strength="中", quote="加强筋支撑两区。")
+            page.goto(write_chart_bundle(raw, into=Path(tmp) / "complete")["html"].as_uri())
+            self.assertIn("全部对应 · 须人审", page.locator("#summary").inner_text())
+            raw = _product()
+            raw["columns"] = []
+            page.goto(write_chart_bundle(raw, into=Path(tmp))["html"].as_uri())
+            self.assertIn("缺少对照对象", page.locator("#summary").inner_text())
+            self.assertFalse(errors)
+            browser.close()
 
 
 if __name__ == "__main__":

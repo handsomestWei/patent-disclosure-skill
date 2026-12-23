@@ -29,6 +29,6 @@
 
 ## 下一步
 
-1. **`Read`** `material_gate.md`，运行 `tools/material_gate.py --case-dir <目录>`
+1. **`Read`** `material_gate.md`，运行 `tools/material_gate.py --case-dir <目录>`；用户指定文件时加 `--disclosure <文件名>`，按该版读取证据
 2. `ok=0` → 终止并引导交底技能
 3. `ok=1` 后：`invention` / `utility_model` → `claim_strategy.md`；`design` → `design_application.md`

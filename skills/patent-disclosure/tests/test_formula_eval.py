@@ -58,6 +58,11 @@ class FormulaEvalTests(unittest.TestCase):
         self.assertEqual(r["status"], "skip", r)
         self.assertIn("未绑定", r.get("reason") or "")
 
+    def test_skip_unrelated_or_nonfinite_result(self) -> None:
+        for result in ({"other": 2}, {"s": "inf"}, {"s": float("nan")}):
+            r = eval_equation("s = x", {"x": 2}, result)
+            self.assertEqual(r["status"], "skip", r)
+
 
 class FormulaChemTests(unittest.TestCase):
     def test_water_atoms(self) -> None:
@@ -103,6 +108,22 @@ class FormulaUnitsTests(unittest.TestCase):
 
 
 class CheckPlanEvalTests(unittest.TestCase):
+    def test_numeric_status_is_per_equation_not_a_plan_declaration(self) -> None:
+        plan = {
+            "equations": [
+                {"latex": "s = x + y"},
+                {"latex": "t = x + y", "numeric_status": "ok"},
+                {"latex": r"q = \sum_i x_i", "math_review": "手算另记"},
+            ],
+            "numeric_example": {"given": {"x": 1, "y": 1}, "result": {"s": 2}},
+        }
+        before = check_plan(plan)["equation_checks"]
+        self.assertEqual([c["numeric_status"] for c in before], ["not_run"] * 3)
+        r = check_plan(plan, eval_numeric=True)
+        self.assertTrue(r["ok"], r)
+        self.assertEqual([c["numeric_status"] for c in r["equation_checks"]], ["ok", "skip", "skip"])
+        self.assertEqual([d["status"] for d in r["eval"]], ["ok", "skip", "skip"])
+
     def test_eval_catches_bad_numeric(self) -> None:
         plan = {
             "paradigm_ids": ["weighted_sum"],
@@ -123,6 +144,8 @@ class CheckPlanEvalTests(unittest.TestCase):
         self.assertTrue(r0["ok"], r0)
         r1 = check_plan(plan, eval_numeric=True)
         self.assertFalse(r1["ok"], r1)
+        self.assertEqual(r1["equation_checks"][0]["numeric_status"], "mismatch")
+        self.assertEqual(r1["equation_checks"][0]["allowed_uses"], [])
 
     def test_eval_ok(self) -> None:
         plan = {

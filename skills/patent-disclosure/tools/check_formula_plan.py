@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""校验案件 formula_plan：来源标记、agent 范式 id、禁装饰音、数值例等。
+"""校验案件 formula_plan：逐式核对来源、用途声明、范式与数值例。ok 不代表事实已核。
 
 用法：
   python tools/check_formula_plan.py -i outputs/某案/formula_plan.yaml
@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -46,9 +47,9 @@ def _load(path: Path) -> dict[str, Any]:
 
 
 def equation_origin(eq: dict[str, Any]) -> str:
-    """source | agent | invalid。无 origin 且已填 paradigm_id 时按 agent（旧计划）。"""
+    """无 origin 且已填 paradigm_id 时按 agent（旧计划）。"""
     raw = str(eq.get("origin") or "").strip().lower()
-    if raw in ("source", "agent"):
+    if raw in ("source", "derived", "agent"):
         return raw
     if raw:
         return "invalid"
@@ -58,6 +59,7 @@ def equation_origin(eq: dict[str, Any]) -> str:
 
 
 _SOURCE_KINDS = frozenset({"tex", "md", "word_text", "pdf_text", "other"})
+_USES = frozenset({"discussion", "disclosure", "embodiment", "implemented", "fk", "claim"})
 
 
 def equation_source_kind(eq: dict[str, Any], origin: str) -> str:
@@ -70,25 +72,106 @@ def equation_source_kind(eq: dict[str, Any], origin: str) -> str:
     return ""
 
 
-def equation_verified(eq: dict[str, Any], origin: str, kind: str) -> bool | None:
-    """已核 True、未核 False、无法判断 None。"""
-    if "verified" in eq and eq["verified"] is not None:
-        v = eq["verified"]
-        if isinstance(v, bool):
-            return v
-        s = str(v).strip().lower()
-        if s in ("true", "yes", "1"):
-            return True
-        if s in ("false", "no", "0"):
-            return False
-        return None
-    if origin == "agent":
+def _text(value: Any) -> str:
+    """不把布尔值或常见占位符当成定位、版本或核对记录。"""
+    text = value.strip() if isinstance(value, str) else ""
+    if text.lower() in ("-", "n/a", "none", "unknown", "pending", "tbd", "无", "未知", "待补", "待确认", "未核"):
+        return ""
+    return text
+
+
+def _legacy_verified(value: Any) -> bool | None:
+    s = str(value).strip().lower()
+    if s in ("true", "yes", "1"):
         return True
-    if kind in ("tex", "md"):
-        return True
-    if kind == "pdf_text":
+    if s in ("false", "no", "0"):
         return False
     return None
+
+
+def equation_verified(eq: dict[str, Any], origin: str, kind: str) -> bool | None:
+    """仅指原式/推导起点的转录核对。无原式、无定位或未声明均不得推定已核。"""
+    if origin not in ("source", "derived"):
+        return None
+    value = eq.get("transcription_verified", _legacy_verified(eq.get("verified")))
+    if value is True and _text(eq.get("source_ref")):
+        return True
+    if value is False or kind == "pdf_text":
+        return False
+    return None
+
+
+def _equation_check(
+    eq: dict[str, Any], index: int, origin: str, kind: str,
+    errors: list[str], warnings: list[str],
+) -> dict[str, Any]:
+    """检查声明与定位是否齐备；不判断材料真伪，不从一次代算推断本案采纳。"""
+    label = f"equations[{index}]"
+    source = _text(eq.get("source_ref"))
+    support = _text(eq.get("case_support_ref"))
+    verified = equation_verified(eq, origin, kind)
+    if "transcription_verified" in eq:
+        flag = eq["transcription_verified"]
+        if not isinstance(flag, bool) or (origin == "agent" and flag):
+            errors.append(f"{label}.transcription_verified 须为布尔值，agent 不得标为已转录核对")
+        if "verified" in eq and flag is not _legacy_verified(eq["verified"]):
+            errors.append(f"{label}.transcription_verified 与旧 verified 冲突")
+    if origin == "agent" and "verified" in eq:
+        warnings.append(f"{label} agent 无原式，忽略旧 verified")
+    if origin in ("source", "derived") and verified is not True:
+        state = "verified=false" if verified is False else "转录未核实或缺 source_ref"
+        warnings.append(f"{label} {state}（{kind or '来源类别未填'}）：不得作实施事实、Fk 或权要依据")
+        if kind == "word_text":
+            warnings.append(f"{label} Word 文本提取可能丢失公式域，须对照原域或原图")
+    if origin == "derived" and not (source and _text(eq.get("derivation"))):
+        errors.append(f"{label} derived 须有 source_ref 及等价推导 derivation；新增选择按 agent")
+
+    confirmation = eq.get("inventor_confirmation", {})
+    if not isinstance(confirmation, dict):
+        errors.append(f"{label}.inventor_confirmation 须为 mapping")
+        confirmation = {}
+    status = confirmation.get("status", "pending" if origin == "agent" else "unknown")
+    if status == "confirmed":
+        revision = _text(eq.get("revision"))
+        if not revision or not _text(confirmation.get("ref")) or revision != _text(confirmation.get("revision")):
+            errors.append(f"{label} 发明人确认须有 inventor_confirmation.ref 且 revision 与本式一致")
+            status = "pending"
+    elif status not in ("pending", "unknown", "not_required") or (
+        origin == "agent" and status == "not_required"
+    ):
+        errors.append(f"{label}.inventor_confirmation.status 无效；agent 不可免确认")
+        status = "unknown"
+
+    # 旧计划最多按有出处的原文转述。只审核明确申请的用途，不自动扩展到其他用途。
+    can_quote = origin == "source" and bool(source)
+    uses = eq.get("uses", ["disclosure" if can_quote else "discussion"])
+    if not isinstance(uses, list) or not uses or any(not isinstance(u, str) or u not in _USES for u in uses):
+        errors.append(f"{label}.uses 须为非空列表，可选 {sorted(_USES)}")
+        uses = []
+    restricted = set(uses) - {"discussion"}
+    if can_quote:
+        restricted.discard("disclosure")
+    if restricted:
+        missing = []
+        if not _text(eq.get("origin")) or (origin != "agent" and verified is not True):
+            missing.append("明确 origin 及转录核对")
+        if not support:
+            missing.append("case_support_ref")
+        if status not in ("confirmed", "not_required"):
+            missing.append("发明人确认 inventor_confirmation")
+        if not _text(eq.get("math_review")):
+            missing.append("math_review")
+        if "implemented" in restricted and not _text(eq.get("implementation_ref")):
+            missing.append("已实施记录 implementation_ref")
+        if missing:
+            errors.append(f"{label} 不得用于 {sorted(restricted)}：缺 " + "、".join(missing))
+    elif uses == ["discussion"]:
+        warnings.append(f"{label} 仅供讨论，不得写为已实施事实、Fk 或权要依据")
+    return {
+        "index": index, "origin": origin, "transcription_verified": verified,
+        "numeric_status": "not_run", "case_support_ref": support or None,
+        "confirmation_status": status, "allowed_uses": uses,
+    }
 
 
 def _selected_tags(cfg: dict[str, Any], pids: list[str]) -> set[str]:
@@ -137,7 +220,7 @@ def check_plan(
             origins.append(equation_origin(eq))
 
     has_agent = any(o == "agent" for o in origins)
-    has_source = any(o == "source" for o in origins)
+    has_source = any(o in ("source", "derived") for o in origins)
 
     if has_agent and not pids:
         derived: list[str] = []
@@ -180,6 +263,7 @@ def check_plan(
         forbid = [r"\tilde", r"\hat", r"\bar", r"\breve", r"\vec"]
 
     latex_blobs: list[str] = []
+    checks: list[dict[str, Any]] = []
     for i, eq in enumerate(eqs):
         if not isinstance(eq, dict):
             errors.append(f"equations[{i}] 须为 mapping")
@@ -187,7 +271,7 @@ def check_plan(
         origin = origins[i]
         if origin == "invalid":
             errors.append(
-                f"equations[{i}].origin 须为 source 或 agent，收到 {eq.get('origin')!r}"
+                f"equations[{i}].origin 须为 source、derived 或 agent，收到 {eq.get('origin')!r}"
             )
         epid = str(eq.get("paradigm_id") or "").strip()
         if origin == "agent":
@@ -210,21 +294,11 @@ def check_plan(
                 f"equations[{i}].source_kind 须为 tex|md|word_text|pdf_text|other，收到 {eq.get('source_kind')!r}"
             )
             kind = ""
-        if origin == "source" and not kind:
-            warnings.append(f"equations[{i}] origin=source 建议填写 source_kind")
-        verified = equation_verified(eq, origin, kind)
-        if origin == "source" and verified is False:
-            warnings.append(
-                f"equations[{i}] verified=false"
-                + (f"（{kind}）" if kind else "")
-                + "：可进交底转述，不得作区别特征 Fk"
-            )
-        elif origin == "source" and kind == "word_text" and verified is None:
-            warnings.append(
-                f"equations[{i}] source_kind=word_text 建议标明 verified（Word 域公式 mammoth 可能丢失）"
-            )
+        if origin in ("source", "derived") and not kind:
+            warnings.append(f"equations[{i}] origin={origin} 建议填写 source_kind")
+        checks.append(_equation_check(eq, i, origin, kind, errors, warnings))
         lx = str(eq.get("latex") or "")
-        if origin in ("source", "agent") and not lx.strip():
+        if not lx.strip():
             errors.append(f"equations[{i}] 缺 latex")
         latex_blobs.append(lx)
         normalized = lx.replace("\\\\", "\\")
@@ -235,8 +309,10 @@ def check_plan(
             msg = f"equations[{i}] 含禁用装饰音 {token}"
             if origin == "agent":
                 errors.append(msg)
-            else:
+            elif origin == "source":
                 warnings.append(msg + "（source 式保真；成文若改记号须填 original_latex）")
+            else:
+                warnings.append(msg)
 
     plain = str(plan.get("plain_zh") or "").strip()
     if eqs and not plain:
@@ -271,16 +347,14 @@ def check_plan(
     eval_details: list[dict[str, Any]] = []
     if eval_numeric and eqs:
         any_ok = False
-        for i, eq in enumerate(eqs):
-            if not isinstance(eq, dict):
-                continue
-            lx = str(eq.get("latex") or "")
-            if not lx.strip():
-                continue
+        for check in checks:
+            i = check["index"]
+            lx = str(eqs[i].get("latex") or "")
             detail = eval_equation(lx, given, result)
             detail["index"] = i
             eval_details.append(detail)
             st = detail.get("status")
+            check["numeric_status"] = st
             if st == "ok":
                 any_ok = True
             elif st == "mismatch":
@@ -315,10 +389,14 @@ def check_plan(
     if "physics" in tags or "si" in tags or isinstance(syms, list):
         warnings.extend(check_additive_units(eqs, syms if isinstance(syms, list) else None))
 
+    if errors:
+        for check in checks:
+            check["allowed_uses"] = []
     out: dict[str, Any] = {
         "ok": not errors,
         "errors": errors,
         "warnings": warnings,
+        "equation_checks": checks,
         "paradigm_count": len(cfg.get("paradigms") or []),
         "sources": cfg.get("_sources"),
         "tags": sorted(tags),
@@ -338,6 +416,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("-i", "--input", required=True, help="formula_plan.yaml|json")
     ap.add_argument("--case-dir", default="", help="案件目录（加载覆盖范式）")
+    ap.add_argument("--for-disclosure", type=Path, help="定稿后配合 --eval 保存同版公式核验结果，供申请包读取")
     ap.add_argument(
         "--eval",
         dest="eval_numeric",
@@ -349,9 +428,24 @@ def main(argv: list[str] | None = None) -> int:
     path = Path(args.input)
     if not path.is_file():
         raise SystemExit(f"找不到: {path}")
+    draft = args.for_disclosure
+    if draft is not None:
+        if (not args.eval_numeric or not draft.is_file() or draft.suffix.lower() not in (".md", ".docx")
+                or draft.resolve().parent != path.resolve().parent
+                or path.name not in ("formula_plan.yaml", "formula_plan.yml", "formula_plan.json")):
+            ap.error("--for-disclosure 需要 --eval、同目录交底 md/docx 和 formula_plan.yaml/yml/json")
+        plan_digest = hashlib.sha256(path.read_bytes()).hexdigest()
     case = args.case_dir.strip() or str(path.parent)
     plan = _load(path)
     result = check_plan(plan, case_dir=case, eval_numeric=args.eval_numeric)
+    if draft is not None:
+        report = draft.with_suffix(".formula-check.json")
+        snapshot = {
+            "disclosure": draft.stem, "plan": path.name, "plan_sha256": plan_digest,
+            "ok": result["ok"], "equation_checks": result["equation_checks"],
+        }
+        report.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        result["report"] = str(report)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0 if result.get("ok") else 1
 

@@ -193,7 +193,7 @@ Discuss this slot · <a href="mailto:handsomestWei@hotmail.com">handsomestWei@ho
 </tr>
 <tr>
 <td valign="top">发明公式</td>
-<td valign="top">材料里的公式优先照录，缺式时用仓库通用范式起草，没有领域库也能补。范式偏通用，难贴产线或学科专用写法。</td>
+<td valign="top">优先照录材料公式。转录、数值代算、本案依据与发明人确认分别核对；缺式时可按范式起草建议，未确认的建议只供讨论。</td>
 <td valign="top">可外挂本领域公式范式，覆盖或追加仓库里的通用菜单。补写的式子更接近本行业习惯。说明见 <a href="skills/patent-disclosure/references/formulas/README.md">formulas/README.md</a>。</td>
 </tr>
 <tr>
@@ -236,7 +236,7 @@ Discuss this slot · <a href="mailto:handsomestWei@hotmail.com">handsomestWei@ho
 <tr>
 <td nowrap width="1%"><a href="skills/patent-application/README.md">patent-application</a></td>
 <td nowrap width="1%">申请文件</td>
-<td>已有交底，改成权要、说明书、摘要和附图；有现成专利当范文，可跟着蒸馏出的文风和思路写。说不清的写入问题清单，不挡住整套文件</td>
+<td>已有交底，改成权要、说明书、摘要和附图，可参考蒸馏档。逐项回查权要特征及组合的原文出处，核对附图、查新和公式证据；缺口写入问题清单</td>
 <td>「申请文件」· 「申请底稿」</td>
 <td nowrap width="1%"><a href="skills/patent-application/README.md">详情</a></td>
 </tr>
@@ -278,7 +278,7 @@ Discuss this slot · <a href="mailto:handsomestWei@hotmail.com">handsomestWei@ho
 <tr>
 <td nowrap width="1%"><a href="skills/patent-chart/README.md">patent-chart</a></td>
 <td nowrap width="1%">权利要求对照表</td>
-<td>把独权拆成特征格，和对比文件 / 产品 / 标准逐格填证据与强弱；主交付 Excel，不构成法律意见</td>
+<td>把独权拆成特征格，逐格核对对比文件 / 产品 / 标准，分开记录核验状态和覆盖强弱。主交付单文件 HTML，另有机读 chart.json；不构成法律意见</td>
 <td>「对照表」· 「claim chart」</td>
 <td nowrap width="1%"><a href="skills/patent-chart/README.md">详情</a></td>
 </tr>
@@ -323,6 +323,15 @@ Discuss this slot · <a href="mailto:handsomestWei@hotmail.com">handsomestWei@ho
 ---
 
 ## 参考文档
+
+### 下一代模型提示、技能编写与实测
+
+- [Using GPT-5.5](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-5.5)
+  - 本地：[docs/next-gen-models/openai-using-gpt-5.5.md](docs/next-gen-models/openai-using-gpt-5.5.md)
+- [Skill authoring best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices)
+  - 本地：[docs/next-gen-models/claude-skill-authoring-best-practices.md](docs/next-gen-models/claude-skill-authoring-best-practices.md)
+- [SkillsBench: Benchmarking How Well Agent Skills Work Across Diverse Tasks](https://arxiv.org/html/2602.12670v4)
+  - 本地：[docs/next-gen-models/arxiv-2602.12670v4-skillsbench.md](docs/next-gen-models/arxiv-2602.12670v4-skillsbench.md)
 
 - [技能入口与 Agent 流程](SKILL.md)（交底 / 专利布局 / 申请文件 / 案卷会稿 / 著录检索 / 解读 / 政策简报 / 审查答复）
 - [详细安装说明](INSTALL.md)

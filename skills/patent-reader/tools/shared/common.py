@@ -21,6 +21,7 @@ from .biblio import (  # noqa: F401
     organizations_from_assignees,
 )
 from .claims import (  # noqa: F401
+    before_description_heading,
     guess_independent,
     normalize_claim_tree,
     parent_claim_number,

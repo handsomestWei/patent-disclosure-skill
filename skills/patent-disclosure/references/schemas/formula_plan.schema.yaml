@@ -1,6 +1,6 @@
 # FormulaPlan — 发明交底公式提纲（来源标记 + 可选起草）
 
-成文写 **3.4.1** 之前固化：材料里的式优先转录，按专利点勾选；材料没有的式才用范式库起草。  
+成文写 **3.4.1** 之前固化：优先保留原式，区分等价推导与新建议。转录、代算、本案支持和发明人确认分别记录。
 范式菜单：`references/formulas/paradigms.yaml`（及用户覆盖），**只约束 `origin: agent`**。
 
 落盘：案件工作目录 **`formula_plan.yaml`**（或 `.json`），常见 `outputs/{案件标识}/`。  
@@ -8,54 +8,76 @@
 
 ```yaml
 $schema: formula_plan
-version: 1
+version: 2
 updated_at: ""                 # 可选 ISO 本地时间
-theme_summary: ""              # 与交底主题一句对齐
-combo_id: ""                   # 可选；仅 agent 起草时用来自 paradigms.combos[].id
-paradigm_ids: []               # 仅 origin: agent 必填；须∈合并后的范式库。全为 source 时可空
-plain_zh: ""                   # 主关系人话
+theme_summary: "双路读数融合"
+combo_id: ""                   # 可选，来自 paradigms.combos[].id
+paradigm_ids: [weighted_sum]    # 仅 agent 必填
+plain_zh: "先求和再取平均；不等权是待讨论建议"
 equations:
-  - tag: 1                     # 对应式 (1)
-    origin: source             # source = 材料转录；agent = 技能补写
-    source_kind: tex           # tex | md | word_text | pdf_text | other（仅 source；agent 可省略）
-    verified: true             # 是否已按源码核对。tex/md 默认真；pdf_text 默认假
+  - tag: 1
+    origin: source
+    source_kind: tex
     source_ref: "main.tex 式(3)"
-    latex: ""                  # 成文用 LaTeX；source 须对材料
-    original_latex: ""         # 可选；仅当成文相对材料做了机械体例改动时保留原文
-    role: score                # score | trigger | smooth | assign | constraint | other
+    transcription_verified: true
+    latex: "s = x + y"
+    original_latex: ""         # 仅机械改动时留原式
+    role: other                # score | trigger | smooth | assign | constraint | other
+    case_support_ref: "本案设计说明 r2 §3.1 双路求和"
+    inventor_confirmation: {status: not_required}
+    math_review: "两路同为 V，各 0–5，和为 0–10，端点已核"
+    uses: [disclosure, embodiment]
   - tag: 2
+    origin: derived
+    source_kind: md
+    source_ref: "设计说明 r2 §3.2 两路均值"
+    transcription_verified: true
+    derivation: "将均值定义中的总和换成式(1)右端，路数固定为 2"
+    latex: "m = (x + y) / 2"
+    case_support_ref: "本案设计说明 r2 §3.2"
+    inventor_confirmation: {status: not_required}
+    math_review: "同量纲，分母恒为 2，端点仍为 0 和 5 V"
+    uses: [disclosure]
+  - tag: 3
     origin: agent
-    paradigm_id: dual_threshold
-    latex: ""
-    role: trigger
-    # agent 式视为已核（技能自拟），不必填 source_kind / verified
+    revision: "r1"
+    paradigm_id: weighted_sum
+    latex: 'u = \alpha x + \beta y'
+    inventor_confirmation: {status: pending}
+    uses: [discussion]
 omitted:                       # 材料里扫到但不进 3.4.1
   - ref: "论文 式(8)"
     reason: "对照实验，与本专利点无关"
 symbols:
-  - symbol: "s_{ij}"
-    meaning_zh: 任务i在节点j上的匹配分
-    unit_zh: 无量纲
+  - {symbol: x, meaning_zh: 第一路读数, unit_zh: V}
+  - {symbol: y, meaning_zh: 第二路读数, unit_zh: V}
+  - {symbol: s, meaning_zh: 和, unit_zh: V}
+  - {symbol: m, meaning_zh: 均值, unit_zh: V}
+  - {symbol: u, meaning_zh: 建议加权值, unit_zh: V}
+  - {symbol: '\alpha', meaning_zh: 建议第一路权重, unit_zh: 无量纲}
+  - {symbol: '\beta', meaning_zh: 建议第二路权重, unit_zh: 无量纲}
 numeric_example:
-  given:
-    "b_{i,\\\\mathrm{cpu}}": 0.8
-  compute_zh: ""
-  result:
-    "s_{ij}": 0.72
+  given: {x: 2, y: 4, alpha: 0.75, beta: 0.25}
+  compute_zh: "示例代入，不是实测；u 仅供讨论"
+  result: {s: 6, m: 3, u: 2.5}
 notes_zh: ""
 ```
 
-## 硬性规则
+## 来源与核对
 
-- 每条 `equations[]` **须标 `origin`**：`source` 或 `agent`（旧计划无 origin 且已填 `paradigm_id` 时，校验按 agent）。
-- `origin: source`：`latex` 对材料；`paradigm_id` 可不填；禁止为套范式而改写。只允许分隔符、`\le`→`\leq`、把「且」挪到公式外等机械体例；改过则填 `original_latex`。`source_ref` 建议填写。建议填 `source_kind`：`tex`（LaTeX 源码链，读链见 `prompts/tex_scan.md`，成文勾选认 `tex_formula_inventory.md`）、`md`、`word_text`（Word 正文里的字，**不是** OMML 无损还原）、`pdf_text`（`pdf_to_md` 文本层）、`other`。
-- **`verified`（未核对）**：`true` / `false`。未填时：`tex`/`md`/`agent` 视为已核；`pdf_text` 视为未核。未核的式子**可以**写入 3.4.1 作材料转述，**不得**当作区别特征 Fk 或创造性依据。不因此中断成文、不问用户补材料。
-- `origin: agent`：材料没有对应式才允许；`paradigm_id` / 根级 `paradigm_ids` 必须能在合并后的范式库中找到。遵守禁 `\tilde`/`\hat`/`\bar` 等。
-- 材料式子多：按**已选专利点 / 3.3 / 3.4** 勾选进 `equations`；不采用的写入 `omitted`（`ref` + `reason`），禁止静默丢掉。
-- `numeric_example`：含 agent 式时须给主式一组输入与结果。全为 source 时鼓励给，复杂式可手算或从缺（校验警告、不阻断）。
-- 写 3.4.1 前执行：`python tools/check_formula_plan.py -i path/to/formula_plan.yaml --eval`。简单 agent 式可代算；source 复杂式跳过并手算，**不得**改成库内简单式以通过 `--eval`。
-- 写 3.4.1 时**只展开本计划**中的式与符号；改公式须先改本文件再联动正文 / 3.5 / 第六章。
+- `origin: source` 按材料保真；只允许分隔符、`\le`→`\leq`、把「且」挪到公式外等机械改动，改过留 `original_latex`。按专利点 / 3.3 / 3.4 勾选；不用的材料式写入 `omitted`（`ref` + `reason`）。
+- `derived` 只作等价表达：有 `source_ref` 和 `derivation`，说明已披露关系与等价推导，不增加技术选择。新权重、阈值、算法都属 `agent`，仅材料无对应式时起草，`paradigm_id` / `paradigm_ids` 须在合并库内，禁 `\tilde`/`\hat`/`\bar` 等。
+- `source` / `derived` 填准确 `source_ref` 和 `source_kind`（`tex`、`md`、`word_text`、`pdf_text`、`other`）。`transcription_verified: true` 仅表示已对照该位置的原式或推导起点。TeX 按 `prompts/tex_scan.md` 读链和清单；Word 正文/PDF 文本层不等于核过公式域/原图。文件类型不自动给真值；PDF 文本层默认未核。`agent` 无原式，省略此项。
+- 含 `agent` 须给 `numeric_example.given` 和以式子左端为键的 `result`。写 3.4.1 前运行 `python tools/check_formula_plan.py -i path/to/formula_plan.yaml --eval`。`math_review` 另记量纲、取值域、边界及必要的手算过程/结论。复杂原式可手算或从缺，未核如实标明，禁止为代算降维改式。
+
+## 用途与下游读取
+
+- `uses` 为非空列表，按需声明，互不推定。`discussion` 只供讨论，不进正文；有 `source_ref` 的 `source` 可用 `disclosure` 在交底中按出处转述，转录未核时注明。两者都不等于本案已采纳。
+- 其他用途（含非原式的 `disclosure`、实施例 `embodiment`、已实施事实 `implemented`、区别特征 `fk`、权要依据 `claim`）须明确 `origin`，有本案材料位置 `case_support_ref`、`math_review`，并完成适用的转录及发明人确认。`implemented` 还须 `implementation_ref` 指向实际实施记录。举例、推导、范式或算对都不是实测。不得把讨论项换成文字、参数、流程或效果绕过限制。
+- `inventor_confirmation.status` 为 `unknown` / `pending` / `confirmed` / `not_required`。明确材料足以支持且无需另确认的 `source` / `derived` 才可填 `not_required`。`agent` 默认 `pending`，不得免确认。确认须留记录，如本式 `revision: "r2"` 配 `inventor_confirmation: {status: confirmed, ref: "发明人复核纪要 §2 式(3)", revision: "r2"}`。确认不能替代本案支持；提交后也不能替代原始申请文件的披露。
+- 旧计划缺 `origin` 时有 `paradigm_id` 按 `agent`，否则按 `source`；旧 `verified` 仅作转录别名，`agent` 忽略。缺 `uses` 时仅有出处的原式默认 `disclosure`，其余 `discussion`；不自动升级。
+- 校验返回 `equation_checks[]`，按零基 `index` 对应 `equations[]`。分别读 `transcription_verified`（`null` 为未知或不适用）、`numeric_status`（`not_run` 未运行 / `skip` 未核 / `ok` 此例相符 / `mismatch` 不符）、`case_support_ref`、`confirmation_status`、`allowed_uses`。`--eval` 的 `eval[]` 给代算详情。**根 `ok` 只表示无校验错误**；有错先修正或降级，所有 `allowed_uses` 清空。无错也只按明确列出的用途逐项复核原材料；脚本不核实引用、推导和确认内容。
 
 ## 多轮同步
 
-迭代若改打分逻辑、触发条件或关键参数，须重评本文件并重跑自检 §8.2。
+改动公式、逻辑、参数或依据时更新本式 `revision`，撤回旧确认和失效用途，重做核对与 §8.2，再同步正文、3.5 和第六章。只展开用途允许的式与符号。

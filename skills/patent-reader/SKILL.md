@@ -20,7 +20,7 @@ user-invocable: false
 
 ## 步骤
 
-1. **`Read`** `prompts/patent_plain_reader.md`。对照表派工只做到该文件「对照表派工」段，不写笔记。布局派工做到写出 `claim_features.json` 与通俗笔记，不入库、不做图谱
+1. **`Read`** `prompts/patent_plain_reader.md`。对照表派工按「对照表派工」段完成特征核验，不写笔记。布局派工完成特征核验与通俗笔记，不入库、不做图谱
 2. 用户要读懂、且为实用新型或外观：**`Read`** `prompts/type_hooks.md` + `prompts/fill_*`
 3. 笔记 / 自检：`obsidian_ofm_companion.md`、`patent_reader_self_check.md`
 
@@ -29,6 +29,7 @@ user-invocable: false
 ## 护栏
 
 - 笔记、PDF 与特征行只用本包 `tools/`。
+- 写出特征行后按第 1.62 步校验同一公开号（含种类码）的对应权项原文及引用段号。缺原文标「未核」，不得用标题、摘要或权要树预览补写权项；段号存在不等于支持该特征。
 - Google Patents 请求不重试：限流（退出码 4 / 「限流」报错）即停止本轮取证，请用户稍后再试或提供 PDF。
 
 ## 产出物

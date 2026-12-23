@@ -34,7 +34,7 @@ user-invocable: false
 | 旁路 · 蒸馏参考 | 用户点名蒸馏档，或经根路由「组合路由」带来档案路径时，Step 5.5 之后 `prompts/distill_ref.md`；没有则跳过 |
 | Step 6 | `prompts/disclosure_preview.md`：**默认不等人**，直接 Step 7。仅用户点名「预览 / 先看方向 / 确认后再写」才停。方向摘要写入定稿回复、**交付后请确认**之前 |
 | Step 7 | 对应类型 `disclosure_builder.md` + `template_reference.md` |
-| Step 8 | `prompts/disclosure_self_check.md` |
+| Step 8 | `prompts/disclosure_self_check.md`，首次定稿和迭代均完成同版证据交接 |
 | 迭代 | `iteration_context.md` / `merger.md` / `correction_handler.md` |
 | 交付对话 | 定稿回复末块 `prompts/delivery_confirm.md`（标题固定 **交付后请确认**；首篇可提示专利布局口令，不进入布局流程） |
 
@@ -49,4 +49,4 @@ user-invocable: false
 
 ## 产出物
 
-交底书 Markdown + Word，查新与区别定位稿，可选 schema / 线稿 / 公式图。对话末块标题 **交付后请确认**。
+交底书 Markdown + Word，查新与区别定位稿（发明/实用新型含同版 `prior-art` 交接块），可选 schema / 线稿 / 公式图。有公式计划时另存同版 `.formula-check.json` 供申请包复核。对话末块标题 **交付后请确认**。
