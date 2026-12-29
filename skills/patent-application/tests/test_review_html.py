@@ -21,8 +21,9 @@ from emit_review_html import build_review_data, emit  # noqa: E402
 EXAMPLE = ROOT / "examples" / "and_or_review"
 ISSUE = {
     "id": "R1", "severity": "high", "title": "独权把同时成立改成了择一", "location": "权利要求1",
-    "excerpt": "当边缘距离或距离变化率超过阈值时", "features": ["F1"], "evidence": "交底要求同时成立",
-    "impact": "新增单条件路径", "action": "回到交底核对", "confirmer": "发明人",
+    "excerpt": "当所述偏移距离大于距离阈值或所述偏移距离变化率大于正的变化率阈值时",
+    "features": ["F1"], "evidence": "R17 试车便签要求同一拍两个条件同时成立",
+    "impact": "新增单条件路径", "action": "核对试车记录并索取首次提交文件", "confirmer": "发明人",
 }
 
 
@@ -55,8 +56,9 @@ class ReviewHtmlTests(unittest.TestCase):
         page = Path(re.search(r"REVIEW_HTML: (.+)", out)[1].strip())
         self.assertTrue(page.name.startswith("审稿核对-"))
         data = embedded(page)
-        self.assertEqual([c["id"] for c in data["claims"]], [1, 2])
-        self.assertEqual(data["claims"][1]["parents"], [1])
+        self.assertEqual([c["id"] for c in data["claims"]], list(range(1, 10)))
+        self.assertEqual([c["parents"] for c in data["claims"]],
+                         [[], [1], [2], [3], [1], [5], [1], [], [8]])
         issue, = data["issues"]
         self.assertEqual((issue["claim"], issue["level"]), (1, "error"))
         self.assertIn(issue["excerpt"], data["claims"][0]["text"])

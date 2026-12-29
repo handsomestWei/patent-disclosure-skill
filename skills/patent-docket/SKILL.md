@@ -42,6 +42,8 @@ user-invocable: false
 
 阶段合法跳转：`references/phases.yaml`。机器校验：`tools/validate_docket.py`。tracker 落盘：`tools/emit_tracker.py`。交接只传路径：`references/handoff_contract.md`。
 
+有可定位的技术材料时，按 `references/material_tracking.md` 在案卷声明材料与依赖。首次、续跑、补材、每次交接回来及收口前，先跑 `tools/track_changes.py --yaml …`，再校验、生成 tracker。只复核受影响的记录；基线、缺证或未追踪均不代表已核验。
+
 轮次上限 **`config.yaml` 的 `max_rounds`（默认 3）**，细则 `references/max_rounds.md`。从零：首套交底 + 首套申请记为第 1 轮。之后每「分诊 → 派工 → 再出申请并核清单」加 1 轮。第 3 轮结束后必须停。
 
 ```bash
@@ -50,7 +52,7 @@ python skills/patent-docket/tools/validate_docket.py --yaml outputs/docket/案�
 python skills/patent-docket/tools/emit_tracker.py --yaml outputs/docket/案件slug/docket.yaml
 ```
 
-机读前缀：`DOCKET_DIR:` / `DOCKET_YAML:` / `DOCKET_OK:` / `DOCKET_ERROR:`。
+机读前缀：`DOCKET_DIR:` / `DOCKET_YAML:` / `DOCKET_OK:` / `DOCKET_TRACKED:` / `DOCKET_REVIEW:` / `DOCKET_ERROR:`。
 
 ## 护栏
 

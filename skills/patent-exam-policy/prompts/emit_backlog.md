@@ -1,6 +1,6 @@
 # 政策简报 · 落盘
 
-前置：已按 `research.md` 完成检索与抓取。  
+仅完整简报进入；已按 `research.md` 复用基线、核查增量并处理缺口。
 **先 `Read`** `skills/patent-exam-policy/references/topic_prompt_map.md` 与 `references/rule_ledger.yaml`。
 
 ## 落盘
@@ -31,8 +31,8 @@ python skills/patent-exam-policy/tools/emit_policy_md.py --json outputs/exam-pol
 - `application_impacts` 可空数组，但简报第 4 节不能省略（脚本会写「本窗无单独的申请书式影响」）。  
 - `candidates`：B 源不得作为唯一依赖；`touch_files` 必须在交底包白名单。默认 `recommendation: 搁置`。  
 - `ledger`：从 `rule_ledger.yaml` 带入本趟核验日。  
-- `seed_health` / `funnel`：从 `FETCH-*.json` 抄前两级，后两级按实际入选填写。  
-- 实用新型明显创造性、局部外观 / GUI / 相似外观、实施细则：时间窗内有官方更新必须有对应行；没有则在 `coverage` 写「已检索、窗内无新稿」。
+- `seed_health` / `funnel`：同范围同窗口才沿用 FETCH 实测前两级，否则按本窗重算；后两级按实际入选填写。所有已核条目必须绑定同一份 FETCH，不拼接多批次。
+- 实用新型明显创造性、局部外观 / GUI / 相似外观、实施细则：时间窗内有官方更新必须有对应行；仅在完成检索且无更新时写「已检索、窗内无新稿」，否则在 `coverage` 列明待查范围。
 
 ## 质量自检（写完前勾选）
 

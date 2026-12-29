@@ -70,6 +70,8 @@ const docs = D.docs;
 const docById = Object.fromEntries(docs.map(d => [d.id, d]));
 const feats = D.features;
 const featById = Object.fromEntries(feats.map(f => [f.id, f]));
+const shortId = id => featById[id].qualified_id ? `C${featById[id].claim}:${featById[id].feature_id}` : id;
+const featureLabel = id => `<span class="mono" title="${esc(id)}">${esc(shortId(id))}</span>`;
 const claims = D.claims;
 const claimByNo = Object.fromEntries(claims.map(c => [c.no, c]));
 const allFids = feats.map(f => f.id);
@@ -219,7 +221,7 @@ function rowPass(fid) {
   const f = featById[fid];
   if (S.q) {
     const q = S.q.toLowerCase();
-    const hit = f.text.toLowerCase().includes(q) || fid.toLowerCase() === q || vd.some(d => {
+    const hit = f.text.toLowerCase().includes(q) || [fid, shortId(fid), f.feature_id].some(id => id.toLowerCase() === q) || vd.some(d => {
       const c = cell(fid, d.id);
       return c && (c.quote + ' ' + c.ana.map(a => a.v).join(' ') + ' ' + c.cite).toLowerCase().includes(q);
     });
@@ -381,7 +383,7 @@ function grpRow(cl, vd, nShown, P) {
 
 function featRow(fid, vd, seen, P) {
   const f = featById[fid];
-  return `<tr data-row="${fid}"${P.print ? '' : ` id="row-${fid}"`}><td class="fid"><span class="mono">${fid}</span></td><td class="claim">${paint(f.text, 'claim')}</td>${vd.map(d => evTd(fid, d, seen, P)).join('')}</tr>`;
+  return `<tr data-row="${fid}"${P.print ? '' : ` id="row-${fid}"`}><td class="fid">${featureLabel(fid)}</td><td class="claim">${paint(f.text, 'claim')}</td>${vd.map(d => evTd(fid, d, seen, P)).join('')}</tr>`;
 }
 
 function evTd(fid, d, seen, P) {
@@ -401,7 +403,7 @@ function evTd(fid, d, seen, P) {
     const clip = c.clip || c.quote;
     const first = seen[d.id][clip];
     if (first && !P.print) {
-      h += `<div class="same" data-pop="${fid}|${d.id}">同 ${first} 摘录 · 悬停查看</div>`;
+      h += `<div class="same" data-pop="${fid}|${d.id}">同 ${shortId(first)} 摘录 · 悬停查看</div>`;
     } else {
       if (!first) seen[d.id][clip] = fid;
       h += `<div class="clip">${paint(clip, 'evidence', { cov: c.cov })}</div>`;
@@ -432,7 +434,7 @@ function matrixHtml() {
     if (collapsed) return;
     rows.forEach(fid => {
       const f = featById[fid];
-      body += `<tr data-row="${fid}" id="row-${fid}"><td class="fid"><span class="mono">${fid}</span></td><td class="cn">${f.claim}</td><td class="claim" title="${esc(f.text)}">${paint(f.text, 'claim')}</td>`;
+      body += `<tr data-row="${fid}" id="row-${fid}"><td class="fid">${featureLabel(fid)}</td><td class="cn">${f.claim}</td><td class="claim" title="${esc(f.text)}">${paint(f.text, 'claim')}</td>`;
       body += vd.map(d => {
         const c = cell(fid, d.id);
         const s = score(c);
@@ -459,7 +461,7 @@ function claimsHtml() {
     const docsTd = vd.map(d => {
       const r = readClaim(cl.chain_fids.map(f => sOf(f, d.id)));
       const miss = cl.chain_fids.filter(f => !isCovered(sOf(f, d.id)));
-      const missHtml = miss.length ? `<div class="miss">待复核${miss.map(f => `<button class="fl" data-open="${f}|${d.id}" title="${esc(featById[f].text)}">${f}</button>`).join('')}</div>` : '';
+      const missHtml = miss.length ? `<div class="miss">待复核${miss.map(f => `<button class="fl" data-open="${f}|${d.id}" title="${esc(featById[f].text)}">${shortId(f)}</button>`).join('')}</div>` : '';
       return `<td><div class="cr-doc"><div class="line"><span class="tag ${r.tone}">${r.tag}</span><span>${r.cov}/${r.total} 项为很强或中等</span></div><div class="strip">${cl.chain_fids.map(f => sq(f, d.id, true)).join('')}</div>${countsHtml(counts(cl.chain_fids, d.id))}${missHtml}</div></td>`;
     }).join('');
     return `<tr id="cr-${cl.no}"><td class="cr-claim"><button class="lnk" data-goto="${cl.no}" data-view-to="chart"><b>权利要求 ${cl.no}</b></button><span class="sub">${chain}</span><span class="sub">本权 ${cl.fids.length} 项 · 整权 ${cl.chain_fids.length} 项</span></td>${docsTd}</tr>`;
@@ -528,7 +530,7 @@ function pathHtml() {
       });
       const best = bestCell(fid);
       const s = score(best.cell);
-      body += `<tr data-row="${fid}" id="row-${fid}"><td class="fid"><span class="mono">${fid}</span></td><td class="claim">${paint(f.text, 'claim')}</td><td>${covered.join(' ') || '—'}</td><td>${uncovered.join(' ') || '—'}</td><td><span class="badge ${SK[s]}">${SL[s]}</span></td><td>${best.cell && best.cell.cite ? esc(best.cell.cite) : '—'}</td></tr>`;
+      body += `<tr data-row="${fid}" id="row-${fid}"><td class="fid">${featureLabel(fid)}</td><td class="claim">${paint(f.text, 'claim')}</td><td>${covered.join(' ') || '—'}</td><td>${uncovered.join(' ') || '—'}</td><td><span class="badge ${SK[s]}">${SL[s]}</span></td><td>${best.cell && best.cell.cite ? esc(best.cell.cite) : '—'}</td></tr>`;
     });
   });
   if (!body) return emptyHtml('没有符合条件的特征', '调整筛选条件后再看。');
@@ -546,7 +548,7 @@ function riskHtml() {
     body += `<tr class="scene-sum"><td colspan="3">整权读法</td>${vd.map(d => { const r = readClaim(cl.chain_fids.map(f => sOf(f, d.id))); return `<td colspan="1"><span class="tag ${r.tone}">${r.tag}</span></td>`; }).join('')}<td></td></tr>`;
     rows.forEach(fid => {
       const f = featById[fid];
-      body += `<tr data-row="${fid}" id="row-${fid}"><td class="fid"><span class="mono">${fid}</span></td><td class="cn">${f.claim}</td><td class="claim">${paint(f.text, 'claim')}</td>`;
+      body += `<tr data-row="${fid}" id="row-${fid}"><td class="fid">${featureLabel(fid)}</td><td class="cn">${f.claim}</td><td class="claim">${paint(f.text, 'claim')}</td>`;
       body += vd.map(d => {
         const c = cell(fid, d.id);
         const s = score(c);
@@ -585,7 +587,7 @@ function gapsHtml() {
     const f = featById[it.fid];
     const gap = gapLabel(it.c);
     const cov = it.c && it.c.cov.length ? it.c.cov.map(m => `<span class="t-cov">${esc(m)}</span>`).join(' ') : '—';
-    return `<tr data-row="${it.fid}" id="row-${it.fid}-${it.d.id}"><td class="fid"><span class="mono">${it.fid}</span></td><td class="cn">${f.claim}</td><td class="claim">${paint(f.text, 'claim')}</td><td>${it.d.id} ${esc(it.d.pub)}</td><td><div class="heat ${SK[it.s]}" data-f="${it.fid}" data-d="${it.d.id}" tabindex="0">${SL[it.s]}</div></td><td>${cov}</td><td class="gap-cell">${gap}</td></tr>`;
+    return `<tr data-row="${it.fid}" id="row-${it.fid}-${it.d.id}"><td class="fid">${featureLabel(it.fid)}</td><td class="cn">${f.claim}</td><td class="claim">${paint(f.text, 'claim')}</td><td>${it.d.id} ${esc(it.d.pub)}</td><td><div class="heat ${SK[it.s]}" data-f="${it.fid}" data-d="${it.d.id}" tabindex="0">${SL[it.s]}</div></td><td>${cov}</td><td class="gap-cell">${gap}</td></tr>`;
   }).join('');
   const claimRows = claims.map(cl => vd.map(d => {
     const r = readClaim(cl.chain_fids.map(f => sOf(f, d.id)));
@@ -604,7 +606,8 @@ function oaHtml() {
   const rejs = D.rejections && D.rejections.length ? D.rejections : [{ id: '', item: '（未拆驳回点）', statute: '', examiner_view: '', feature_ids: allFids, column_ids: docs.map(d => d.id) }];
   let body = '';
   rejs.forEach((rej, ri) => {
-    const fids = (rej.feature_ids && rej.feature_ids.length ? rej.feature_ids : allFids).filter(rowPass);
+    const refs = rej.qualified_ids || rej.feature_ids;
+    const fids = (refs && refs.length ? refs : allFids).filter(rowPass);
     const cids = (rej.column_ids && rej.column_ids.length ? rej.column_ids : docs.map(d => d.id)).filter(id => vd.some(d => d.id === id));
     if (!fids.length || !cids.length) return;
     const items = [];
@@ -619,7 +622,7 @@ function oaHtml() {
       const d = docById[it.did];
       const gap = gapLabel(it.c);
       const ana = it.s !== '待核' && it.c && it.c.ana.length ? it.c.ana.filter(r => r.k !== '依据').map(r => `<span><b>${esc(r.k || '说明')}</b> ${esc(r.v)}</span>`).join(' ') : '—';
-      body += `<tr data-row="${it.fid}"><td class="fid"><span class="mono">${it.fid}</span></td><td class="cn">${f ? f.claim : ''}</td><td class="claim">${f ? paint(f.text, 'claim') : ''}</td><td>${it.did} ${esc(d ? d.pub : '')}</td><td><div class="heat ${SK[it.s]}" data-f="${it.fid}" data-d="${it.did}" tabindex="0">${SL[it.s]}</div></td><td>${ana}</td><td class="gap-cell">${gap}</td></tr>`;
+      body += `<tr data-row="${it.fid}"><td class="fid">${featureLabel(it.fid)}</td><td class="cn">${f ? f.claim : ''}</td><td class="claim">${f ? paint(f.text, 'claim') : ''}</td><td>${it.did} ${esc(d ? d.pub : '')}</td><td><div class="heat ${SK[it.s]}" data-f="${it.fid}" data-d="${it.did}" tabindex="0">${SL[it.s]}</div></td><td>${ana}</td><td class="gap-cell">${gap}</td></tr>`;
     });
   });
   if (!body) return emptyHtml('没有符合条件的驳回映射', '调整筛选条件后再看。');
@@ -1163,6 +1166,9 @@ renderRail();
 render();
 $('#app').hidden = false;
 
-const m = /^#(F\d+)-(\w+)$/.exec(location.hash);
-if (m && featById[m[1]] && docById[m[2]]) openCell(m[1], m[2], 'detail', true);
+const m = /^#(.+)-(\w+)$/.exec(location.hash);
+if (m && docById[m[2]]) {
+  const id = allFids.find(fid => fid === m[1] || encodeURI(fid) === m[1]);
+  if (id) openCell(id, m[2], 'detail', true);
+}
 })();

@@ -3,6 +3,8 @@
 ```yaml
 $schema: application_plan
 version: 3
+case_id: ""              # 跨包追踪时填写：稳定的案号，不用目录或特征尾号猜测
+claim_version: ""        # 本版权要标识，另存时更新；不是上方的计划格式版本
 patent_type: invention   # invention | utility_model | design
 case_dir: ""             # 用户指定的交底目录
 disclosure: ""           # 门禁用到的交底文件
@@ -68,6 +70,8 @@ distill_refs: []         # 蒸馏参考；未点名则为 []
 独权只写必要技术特征。交底第五章条目不要整段译成从属；排进上表一层后再写。`named_figures` 仅记录用户点名或交底已入文的额外示意图，禁止扫工程素材目录。`distill_refs` 按 `prompts/distill_ref.md` 填写；蒸馏档内容不得写进 `essential`、`fallback`、`point` 等事实字段。
 
 ## 逐特征溯源（仅内部计划，来源 ID 不写进权利要求书）
+
+跨包交接时，按[申请稿的证据索引](../evidence.md#申请稿的证据索引)给 `features[]` 补 `upstream`、`locations`。这些字段只负责追踪，不替代 `refs` 和 `combination`。
 
 在同一份计划的 `claim_tree` 下补映射，不另建第二棵权项树。先对指定原件跑 `check_claim_support.py --index <文件>`，取得文件 SHA-256 和 1 起算的行号。Markdown / TXT 按物理行（含空行），DOCX 按正文段落顺序（含表格，非页码）。扫描件或纯图片先人工对照原件转录，留原页/图号，不用模型描述冒充原文。
 

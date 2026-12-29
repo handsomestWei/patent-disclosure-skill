@@ -38,7 +38,7 @@ python skills/patent-search/tools/gp_search.py -q "(battery OR cell) (thermal ru
 
 ## 护栏
 
-- 结果不得冒充交底查新。
+- 结果不得冒充交底查新。精排保留输入 `qualified_id`；摘要与海外片段只排候选，未独立核对原文时 `covers_feature` 为 null。
 - 本包只做公布站高级查询与点名后的 Google Patents 海外检索。单图或权要只生成公布站布尔式。覆盖精排是列表之后的可选旁路。
 - 海外检索每次运行一个请求、不重试；`gp_search.py` 退出码 4（限流）即结束本轮，细则见 `prompts/global_search.md`。
 

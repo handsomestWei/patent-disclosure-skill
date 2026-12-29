@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from route_lib import COMMERCIAL, DENSITY, DISPOSITIONS, MOVES, _text, _yn
+from route_lib import COMMERCIAL, DENSITY, DISPOSITIONS, MOVES, _text, _yn, verified_relations
 
 LAYERS = {"principle", "module", "chain", "scenario"}
 
@@ -121,6 +121,7 @@ def validate_matrix(doc: dict[str, Any]) -> list[str]:
     seen: set[tuple[str, str]] = set()
     for c in cells:
         if not isinstance(c, dict):
+            errors.append("matrix.cells 每格须为 mapping")
             continue
         m, e = _text(c.get("mean")), _text(c.get("effect"))
         tag = f"{m}×{e}"
@@ -136,17 +137,23 @@ def validate_matrix(doc: dict[str, Any]) -> list[str]:
             errors.append(f"{tag} cell density 须 dense|sparse|unchecked")
             continue
         hits = c.get("hits")
-        if dens == "unchecked":
-            if hits is not None:
-                errors.append(f"{tag} 尚未检索的格子不得写 hits（没检索就没有命中数）")
+        scope = c.get("scope")
+        if dens == "unchecked" and scope not in ("sample", "reviewed"):
+            if scope not in (None, "failed"):
+                errors.append(f"{tag} scope 须 sample|reviewed|failed 或省略")
+            if hits is not None or c.get("relations"):
+                errors.append(f"{tag} 未查或失败不得写 hits 或关联依据")
             continue
         if not _text(c.get("query")):
             errors.append(f"{tag} 已判为 {dens}，须写 query（实际用的检索词）")
         if isinstance(hits, bool) or not isinstance(hits, int) or hits < 0:
-            errors.append(f"{tag} 已判为 {dens}，须写 hits（这一页的命中条数，整数）")
+            errors.append(f"{tag} 已判为 {dens}，须写 hits（实际取回的候选数，整数）")
         pubs = c.get("pubs") or []
         if not isinstance(pubs, list):
             errors.append(f"{tag} pubs 须为列表")
         elif len(pubs) > 3:
             errors.append(f"{tag} pubs 最多 3 个代表公开号")
+        if dens != "unchecked" or c.get("relations"):
+            if not verified_relations(c, doc.get("originals") or []):
+                errors.append(f"{tag} 须 reviewed、note 及同篇原文关联依据；仅有样本请改 unchecked 并移除 relations")
     return errors

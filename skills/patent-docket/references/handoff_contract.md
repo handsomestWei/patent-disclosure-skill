@@ -9,6 +9,7 @@
 - 本轮 `phase` 与 `round`
 - **目录或文件的工作区相对路径**（交底目录、交底 md、申请目录、问题清单、材料目录）
 - 本轮允许处理的 **issue id 列表**（如 `I-03,I-07`）及 disposition
+- 已启用材料追踪时，传待复核 id（含完整 `qualified_id`）与对应材料路径，只交给负责的包。`material_tracking` 与 `impact_history` 是案卷内部状态，不把摘要值当原文交接。
 - 用户点名或经根路由「组合路由」产出的蒸馏档路径（有则传，记在 `paths.distill_refs`）；交底手与申请手都传
 
 ## 禁止传
@@ -22,7 +23,7 @@
 
 ## 派工后回案卷
 
-1. 把新路径写进 `docket.yaml` 的 `paths.*`
+1. 把新路径写进 `docket.yaml` 的 `paths.*`。按 [材料追踪](material_tracking.md) 更新逻辑版本和依赖，运行 `python skills/patent-docket/tools/track_changes.py --yaml …`，有实际复核依据才另行登记 `--reviewed`。退出 1 须带待办回分诊；退出 2 停下修正。
 2. `python skills/patent-docket/tools/validate_docket.py --yaml …`
 3. `python skills/patent-docket/tools/emit_tracker.py --yaml …`
 4. 再 `Read` 下一 phase 对应 prompt

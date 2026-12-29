@@ -112,6 +112,92 @@ def _html_text(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
+Q1, Q2 = "belt:claims:v1:C1:F1", "belt:claims:v1:C2:F1"
+
+
+def _qualified() -> dict:
+    return {
+        "scene": "oa", "left": {"case_id": "belt", "version": "v1"},
+        "features": [
+            {"feature_id": "F1", "qualified_id": Q1, "claim_no": 1, "text": "壳体具有冷却腔"},
+            {"feature_id": "F1", "qualified_id": Q2, "claim_no": 2, "text": "根据权利要求1所述的装置，具有密封圈"},
+        ],
+        "columns": [{"id": "D1", "pub_number": "CN123456A"}],
+        "cells": [{"qualified_id": Q2, "column_id": "D1", "verification": "已核", "strength": "强",
+                   "quote": "装置具有密封圈", "cite": "附图 2", "covered": ["密封圈"]}],
+        "rejections": [{"item": "第1条", "qualified_ids": [Q2], "column_ids": ["D1"]}],
+    }
+
+
+class QualifiedTests(unittest.TestCase):
+    def test_repeated_local_id_has_separate_cells_warnings_and_chain(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = write_chart_bundle(_qualified(), into=Path(tmp))
+            chart = json.loads(_html_text(paths["json"]))
+            data = _html_data(paths["html"])
+            self.assertEqual(normalize_chart(chart), chart)
+            self.assertEqual([c["qualified_id"] for c in chart["cells"]], [Q2, Q1])
+            self.assertEqual(chart["rejections"][0]["qualified_ids"], [Q2])
+            self.assertEqual(data["claims"][1]["chain_fids"], [Q1, Q2])
+            self.assertEqual(data["cells"][Q1 + "|D1"]["s"], "待核")
+            self.assertEqual(data["cells"][Q2 + "|D1"]["s"], "强")
+            self.assertIn(Q1 + " × D1", render_chart_md(chart))
+            self.assertIn("UNVERIFIED:" + Q1 + "/D1", chart_warnings(chart))
+            self.assertTrue(any("密封圈" in h["claim"] for h in chart["highlights"]))
+            original = paths["json"].read_bytes()
+            self.assertNotEqual(main(["--offline", "--json", str(paths["json"]), "--into", tmp]), 0)
+            self.assertEqual(original, paths["json"].read_bytes())
+
+    def test_mismatch_ambiguity_duplicate_rejected(self):
+        for change in (
+            lambda r: r.update(case_id="other"),
+            lambda r: r["left"].update(version="v0"),
+            lambda r: r["features"][1].update(claim_no=1),
+            lambda r: r["features"][1].update(qualified_id=Q2.replace("v1", "v2")),
+            lambda r: r["cells"][0].update(qualified_id=Q1.replace("belt", "other")),
+            lambda r: r["cells"][0].update(qualified_id="", feature_id="F1"),
+            lambda r: r["cells"][0].update(feature_id="F2"),
+            lambda r: r["cells"][0].update(claim_no=1),
+            lambda r: r["cells"].append(dict(r["cells"][0])),
+            lambda r: r["rejections"][0].update(qualified_ids=[], feature_ids=["F1"]),
+            lambda r: r["rejections"][0].update(qualified_ids=[Q2.replace("v1", "v3")]),
+            lambda r: r["rejections"][0].update(feature_ids=["F2"]),
+        ):
+            raw = _qualified()
+            change(raw)
+            with self.subTest(payload=raw), self.assertRaises(ValueError):
+                normalize_chart(raw)
+        with tempfile.TemporaryDirectory() as tmp:
+            session = Path(tmp)
+            (session / "intake.json").write_text('{"case_id":"other"}', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                normalize_chart(_qualified(), session=session)
+
+    def test_search_candidate_cannot_inherit_strength(self):
+        for key in ("cells", "columns"):
+            raw = _qualified()
+            raw[key][0]["covers_feature"] = None
+            chart = normalize_chart(raw)
+            cell = chart["cells"][0]
+            self.assertIsNone(cell["covers_feature"])
+            self.assertEqual((cell["strength"], cell["verification"], cell["covered"]), ("待核", "未核", []))
+            self.assertEqual(normalize_chart(chart)["cells"], chart["cells"])
+
+    def test_reader_id_with_paragraph_and_unique_old_reference(self):
+        raw = _qualified()
+        qid = "CN123456A:publication:A:C2:F1:P0012"
+        raw["left"] = {"pub_number": "CN123456A", "version": "A"}
+        raw["features"] = [{**raw["features"][1], "qualified_id": qid}]
+        raw["cells"][0].update(qualified_id="", feature_id="F1")
+        raw["rejections"][0].update(feature_ids=["F1"], qualified_ids=[])
+        chart = normalize_chart(raw)
+        self.assertEqual(chart["cells"][0]["qualified_id"], qid)
+        self.assertEqual(chart["rejections"][0]["qualified_ids"], [qid])
+        raw["left"]["pub_number"] = "CN123456B"
+        with self.assertRaises(ValueError):
+            normalize_chart(raw)
+
+
 class EmitChartTests(unittest.TestCase):
     def test_md_has_disclaimer_and_pending(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -621,6 +707,15 @@ class OfflineViewTests(unittest.TestCase):
             raw["columns"] = []
             page.goto(write_chart_bundle(raw, into=Path(tmp))["html"].as_uri())
             self.assertIn("缺少对照对象", page.locator("#summary").inner_text())
+            path = write_chart_bundle(_qualified(), into=Path(tmp) / "qualified")["html"]
+            page.goto(path.as_uri())
+            page.locator('[data-view="oa"]').click()
+            self.assertEqual(page.locator('#view [data-row]').count(), 1)
+            self.assertIn("C2:F1", page.locator('#view [data-row]').inner_text())
+            page.locator(f'#view [data-f="{Q2}"]').click()
+            self.assertIn("密封圈", page.locator("#drawer.open #dr-body").inner_text())
+            page.reload()
+            self.assertIn(Q2, page.locator("#drawer.open #dr-head").inner_text())
             self.assertFalse(errors)
             browser.close()
 

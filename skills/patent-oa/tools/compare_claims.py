@@ -173,7 +173,7 @@ def main() -> int:
     parser.add_argument("--current", type=Path, help="当前稿")
     parser.add_argument("--proposed", type=Path, help="拟修改稿")
     parser.add_argument("--json", action="store_true")
-    parser.add_argument("--out", type=Path)
+    parser.add_argument("--out", type=Path, help="仅新建，不覆盖原件或历史对照")
     args = parser.parse_args()
     base = args.base.expanduser().resolve()
     current = args.current.expanduser().resolve() if args.current else None
@@ -196,10 +196,16 @@ def main() -> int:
         return 1
     payload = compare_files(base, current, proposed)
     relation_n = sum(1 for row in payload["changes"] if "relation_change" in row["change"])
-    print(f"CLAIM_DIFF: ok=1 changes={len(payload['changes'])} relation={relation_n}")
     text = json.dumps(payload, ensure_ascii=False, indent=2)
     if args.out:
-        args.out.expanduser().resolve().write_text(text + "\n", encoding="utf-8")
+        try:
+            with args.out.expanduser().open("x", encoding="utf-8") as stream:
+                stream.write(text + "\n")
+        except OSError as exc:
+            print("CLAIM_DIFF: ok=0")
+            print(f"无法新建对照文件：{exc}", file=sys.stderr)
+            return 1
+    print(f"CLAIM_DIFF: ok=1 changes={len(payload['changes'])} relation={relation_n}")
     if args.json or not args.out:
         print(text)
     return 0

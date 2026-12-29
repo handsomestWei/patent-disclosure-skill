@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import re
@@ -27,9 +28,10 @@ ABSTRACT_HEAD = re.compile(r"(?m)^(?:#{1,3}\s*)?(?:说明书摘要|摘要)\s*$")
 FIG_HEAD = re.compile(r"(?m)^(?:#{1,3}\s*)?(?:说明书附图|附图说明)\s*$")
 
 
-def read_text(path: Path) -> tuple[str, str]:
+def read_text(path: Path, *, data: bytes | None = None) -> tuple[str, str]:
     suffix = path.suffix.lower()
-    data = path.read_bytes()
+    if data is None:
+        data = path.read_bytes()
     if suffix in {".md", ".txt"}:
         return data.decode("utf-8-sig"), "text"
     if suffix == ".docx":
@@ -98,7 +100,8 @@ def extract(path: Path, out_dir: Path) -> dict:
         for item in out_dir.iterdir():
             if item.name != "input.md" or item.resolve() != source:
                 raise ValueError("请另建空的审稿目录，不得复用原稿、申请产出或上轮审稿目录")
-    text, kind = read_text(path)
+    original = path.read_bytes()
+    text, kind = read_text(path, data=original)
     sections = split_sections(text)
     claims = split_claims(sections["claims"] or text)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -125,6 +128,9 @@ def extract(path: Path, out_dir: Path) -> dict:
         "claims_path": str(claims_md) if claims_md.is_file() else "",
         "specification_path": str(spec_md) if spec_md.is_file() else "",
     }
+    if kind == "text":
+        payload["source_sha256"] = hashlib.sha256(original).hexdigest()
+        payload["draft_sha256"] = hashlib.sha256(draft_md.read_bytes()).hexdigest()
     (out_dir / "extract.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return payload
 

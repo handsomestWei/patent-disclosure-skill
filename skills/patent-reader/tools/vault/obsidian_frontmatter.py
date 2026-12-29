@@ -7,8 +7,10 @@ from datetime import datetime
 from pathlib import Path
 
 try:
+    from analyze.claim_evidence import publication_version
     from shared.common import organizations_from_assignees
 except ImportError:
+    from tools.patent_reader.analyze.claim_evidence import publication_version
     from tools.patent_reader.shared.common import organizations_from_assignees
 
 def evidence_scope_label(scope: str) -> str:
@@ -216,6 +218,7 @@ def enrich_note_frontmatter(
     anchor: dict,
     public_clues: list | None = None,
     tech_effect: dict | None = None,
+    claim_features_verification: str = "missing",
 ) -> str:
     fm, _, body = parse_frontmatter(content)
     ipc_codes = list(manifest.get("ipc_codes") or anchor.get("ipc_codes") or [])
@@ -263,6 +266,9 @@ def enrich_note_frontmatter(
             "aliases": aliases,
             "cssclasses": cssclasses,
             "pub_number": pub,
+            "version": publication_version(manifest),
+            "kind_code": manifest.get("kind_code") or publication_version({"pub_number": pub}),
+            "claim_features_verification": claim_features_verification,
             "domain": domain,
             "ipc": ipc or fm.get("ipc") or "",
             "ipc_codes": ipc_codes[:10] or fm.get("ipc_codes") or [],

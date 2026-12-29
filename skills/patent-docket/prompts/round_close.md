@@ -12,6 +12,8 @@
 
 写 `ROUND-{n}.md`（可选，短）：本轮 phase 路径、关闭的 id、仍 open 的 id。
 
+已启用材料追踪时，按 `references/material_tracking.md` 运行 `track_changes.py --yaml …`，登记有证据的复核，最后加 `--check` 确认与磁盘一致。退出 2 停下修正；退出 1 视作仍有待办，禁止 `terminal_complete` 或靠 defer 清除。未满轮回 `triage`，满轮按 `terminal_max_rounds` 列出待复核 id；已是终态只报告，不重开。
+
 ## 下一状态
 
 1. 无 `open` → `terminal_complete`

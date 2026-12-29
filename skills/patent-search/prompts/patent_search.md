@@ -94,4 +94,4 @@ python skills/patent-search/tools/cnipa_search.py \
 
 ## 按特征精排（可选旁路）
 
-用户点名或对照表派工时，`Read` `prompts/covers_rank.md`。用命中摘要对 Fk 打 `covers_feature`，经 `emit_covers_report.py` 另写 `SEARCH-*.covers.md` / `.covers.json`。列表仍是本次 `SEARCH-*.md`。
+用户点名或对照表派工时，`Read` `prompts/covers_rank.md`。摘要只排候选，原文覆盖另核。经 `emit_covers_report.py` 另写 `SEARCH-*.covers.md` / `.covers.json`。列表仍是本次 `SEARCH-*.md`。

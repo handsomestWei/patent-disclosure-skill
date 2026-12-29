@@ -22,7 +22,7 @@ user-invocable: false
 
 1. **`Read`** `prompts/guardrails.md` → `intake.md`
 2. 向量可选：默认标签检索。仅用户点名配置向量时再读 `prompts/configure_embedding.md`
-3. 答复：`prompts/respond_office_action.md` + `tools/search_cases.py --pdf`；有对比文件的实体缺陷用**本包** `write_intake.py` / `emit_chart.py` 导出驳回映射（同一会话目录）。策略含修改权利要求时，用本包 `compare_claims.py` 对照首次提交文本
+3. 答复：`prompts/respond_office_action.md` + `tools/search_cases.py --pdf`；有对比文件的实体缺陷用**本包** `write_intake.py` / `emit_chart.py` 导出驳回映射（同一会话目录）。策略含修改权利要求时，用本包 `compare_claims.py` 对照首次提交文本。已有本案 `claim_evidence.json` 时按 `qualified_id` 用 `tools/check_response_refs.py` 核对通知书、对照与答复原文位置；定位不等于已核修改依据。
 4. 用户确认采纳：`assets/opinion_statement.md` → 本包 `tools/emit_opinion_docx.py`
 5. 入库（用户同意后）：`tools/ingest_case.py`
 

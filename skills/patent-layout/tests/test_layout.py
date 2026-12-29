@@ -17,7 +17,7 @@ import _fixtures as fx  # noqa: E402
 from check_layout import main as layout_main  # noqa: E402
 from family_lib import validate_family  # noqa: E402
 from layout_lib import validate_decompose, validate_design_around, validate_matrix  # noqa: E402
-from route_lib import build_model, link_warnings, validate_links  # noqa: E402
+from route_lib import build_model, link_warnings, normalize_matrix, validate_links  # noqa: E402
 
 
 def _run(*argv: str) -> tuple[int, str]:
@@ -112,9 +112,45 @@ class MatrixTests(unittest.TestCase):
         err = validate_matrix(self._doc(density="sparse"))
         self.assertTrue(any("query" in e for e in err))
         self.assertTrue(any("hits" in e for e in err))
-        self.assertEqual(validate_matrix(self._doc(density="sparse", query="卡扣 滤芯", hits=3)), [])
+        self.assertTrue(validate_matrix(self._doc(density="sparse", query="卡扣 滤芯", hits=3)))
         err = validate_matrix(self._doc(density="dense", query="卡扣 滤芯", hits="many"))
         self.assertTrue(any("hits" in e for e in err))
+
+    def test_first_page_union_is_not_same_document_support(self) -> None:
+        doc = self._doc(scope="sample", query="卡扣 不漏", hits=10, pubs=["A0", "B0"])
+        doc["originals"] = [dict(pub_number=f"{prefix}{i}", section="claim", locator="权1", text=text)
+                            for prefix, text in (("A", "卡扣"), ("B", "不漏")) for i in range(5)]
+        self.assertEqual(validate_matrix(doc), [])
+        cell = doc["cells"][0]
+        cell.update(density="sparse", note="合并十条")
+        self.assertTrue(validate_matrix(doc))
+        cell.update(scope="reviewed", relations=[
+            dict(mean="m1", effect="e1", pub_number="A0", section="claim", locator="权1",
+                 quote="卡扣不漏", mean_phrase="卡扣", effect_phrase="不漏", verified=True, related=True)])
+        self.assertTrue(validate_matrix(doc))
+        out = normalize_matrix(doc)["cells"]["m1|e1"]
+        self.assertEqual((out["hits"], out["support_count"], out["density"]), (10, 0, "unchecked"))
+
+    def test_failure_and_zero_results_are_distinct(self) -> None:
+        self.assertEqual(validate_matrix(self._doc(scope="failed")), [])
+        self.assertTrue(validate_matrix(self._doc(scope="failed", hits=0)))
+        self.assertEqual(validate_matrix(self._doc(scope="sample", query="q", hits=0)), [])
+
+    def test_verified_relation_is_bound_to_cell_source_and_quote(self) -> None:
+        doc = fx.running_example()["matrix"]
+        cell = doc["cells"][0]
+        ref = cell["relations"][0]
+        cell["relations"].append(dict(ref))
+        self.assertEqual(normalize_matrix(doc)["cells"]["m1|e1"]["support_count"], 1)
+        for bad in (dict(mean="m2"), dict(effect="e2"), dict(pub_number=cell["pubs"][1]),
+                    dict(section="abstract"), dict(locator="[0013]"), dict(quote="卡扣防漏"),
+                    dict(mean_phrase="阀座"), dict(effect_phrase="卡扣"), dict(verified="true"),
+                    dict(related=False), dict(related=None)):
+            cell["relations"] = [dict(ref, **bad)]
+            self.assertTrue(validate_matrix(doc), bad)
+        cell["relations"] = [ref]
+        cell["scope"] = "sample"
+        self.assertTrue(validate_matrix(doc))
 
     def test_pubs_capped_at_three(self) -> None:
         pubs = ["CN1U", "CN2U", "CN3U", "CN4U"]
@@ -237,7 +273,7 @@ class FamilyTests(unittest.TestCase):
     def test_now_limits(self) -> None:
         p2, p3 = _node(self.fam, "P2"), _node(self.fam, "P3")
         p2.update(batch="now", material_ok=True)
-        p3.update(batch="now")
+        p3.update(batch="now", matrix_density="sparse")
         self.assertEqual(validate_family(copy.deepcopy(self.fam)), [])
         for nid in ("P8", "P9"):
             self.fam["nodes"].append(dict(copy.deepcopy(p3), id=nid, batch="reserve", trigger="t"))
@@ -296,23 +332,28 @@ class LinkTests(unittest.TestCase):
         self.bundle["matrix"]["cells"][0]["node_id"] = "P9"
         self.assertTrue(any("node_id 未知" in e for e in self._links()))
 
-    def test_family_only_skips_other_files(self) -> None:
-        fam = self.bundle["family"]
-        _node(fam, "P1")["blocks"] = ["R7"]
-        self.assertEqual(validate_links(fam, {}, {}), [])
+    def test_missing_matrix_or_one_unchecked_cell_blocks_now(self) -> None:
+        self.assertTrue(validate_links(self.bundle["family"], {}, {}))
+        self.bundle["matrix"]["cells"].append(
+            dict(mean="m1", effect="e2", density="unchecked", node_id="P1"))
+        self.assertTrue(any("不得列为本轮" in e for e in self._links()))
+        with self.assertRaises(ValueError):
+            build_model(self.bundle)
 
     def test_warnings(self) -> None:
         fam = self.bundle["family"]
         p3 = _node(fam, "P3")
         p3.update(batch="now", material_ok=True, trigger="")
-        warns = link_warnings(fam)
-        self.assertTrue(any("尚未检索" in w for w in warns), warns)
+        self.assertTrue(any("unchecked" in e for e in validate_family(fam)))
         p3["n_class"] = "alternative"
         p3["blocks"] = []
         self.assertTrue(any("没有挡任何绕行路线" in w for w in link_warnings(fam)))
 
     def test_model_shape(self) -> None:
+        self.bundle["design_around"]["features"][0]["qualified_id"] = "A:claims:v1:C1:F1"
         m = build_model(self.bundle)
+        self.assertEqual(m["nodes"][0]["independent"][0]["qualified_id"], "A:claims:v1:C1:F1")
+        self.assertEqual(m["routes"][0]["qualified_id"], "A:claims:v1:C1:F1")
         self.assertEqual([n["id"] for n in m["nodes"]], ["C1", "P1", "P2", "P3"])
         self.assertEqual(m["coverage"]["blocked"], 3)
         self.assertEqual(m["coverage"]["idle"], 1)
@@ -347,16 +388,16 @@ class LayoutCliTests(unittest.TestCase):
         self.assertIn("LAYOUT_ERROR:links:", out)
         self.assertNotIn("LAYOUT_OK:1", out)
 
-    def test_warning_does_not_block(self) -> None:
+    def test_unchecked_now_is_an_error(self) -> None:
         bundle = fx.running_example()
         p3 = _node(bundle["family"], "P3")
         p3.update(batch="now", material_ok=True, trigger="")
         with tempfile.TemporaryDirectory() as td:
             d = fx.write_bundle(Path(td), bundle)
             code, out = _run("--family", str(d / "family.yaml"), "--matrix", str(d / "matrix.yaml"))
-        self.assertEqual(code, 0, out)
-        self.assertIn("LAYOUT_WARN:P3", out)
-        self.assertIn("LAYOUT_OK:1", out)
+        self.assertEqual(code, 2, out)
+        self.assertIn("LAYOUT_ERROR:family:", out)
+        self.assertNotIn("LAYOUT_OK:1", out)
 
     def test_no_args(self) -> None:
         code, out = _run()

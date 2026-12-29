@@ -6,41 +6,23 @@
 
 - 行：`means`（来自分解的模块 / 结构 / 步骤，用手段词）  
 - 列：`effects`（核心件里写过的技术效果，用功效词）  
-- 格：`density` 只能是 `dense`（公开方案已较多）| `sparse`（仍有落点空间）| `unchecked`（尚未检索）
+- 格：`density` 只能是 `dense`（复核范围内方案较多）| `sparse`（复核范围内有具体差异）| `unchecked`（未查或关联待核）
 
 **未检索不得标空白，也不得写成蓝海。** 没查的格子必须 `unchecked`。核心自己也要落在它那一格。
 
 ## 填密度
 
-对「手段词 + 功效词」检索。**有专利 MCP 时按下文「用专利 MCP 填密度」**；否则用本包副本，**一词一页**：
+先取样：有专利 MCP 时先读参数，用核心件同类型查「手段＋功效」，核对返回状态与相关性；不可用时用本包副本：
 
 ```bash
 python skills/patent-layout/tools/crawl/cnipa_epub_search.py --type invention 手段词 功效词
 ```
 
-读 MCP 命中或 `EPUB_HITS_JSON:`，每格记下：
+1. 本包按词分别查首页，`EPUB_HITS_JSON:` 是公开号并集，不是交集。五篇只提手段、五篇只提功效，`hits: 10`，同篇支持仍为 0 篇。MCP 首页同样只作样本。记 `scope: sample`、实际 `query`、去重取回量 `hits`、至多三个 `pubs`、来源与范围 `note`；密度仍为 `unchecked`。成功零命中写 0；失败写 `scope: failed` 和原因，不写 `hits`；没查省略 `scope`。
+2. 关键格（拟判密度或列本轮）按需补检，取得候选原文。把同一公开号的实际权项或段落写入 `originals`。核实**该手段如何产生该功效**后才填 `relations`，绑定本格编号、代表公开号、`claim` / `description`、定位、连续关联摘录和其中两处原词，`verified: true` 表示已核原文，`related: true` 表示确认关系。仅共现、摘要、跨篇拼接、跨段无法定位或无法取证均不填。脚本只检查归属、摘录和确认字段，语义仍须复核。
+3. 超出首页取样且已核关联才用 `scope: reviewed`。`note` 写明来源、实际复核范围及差异或拥挤理由，不按条数自动判断。`support_count` 只数经核代表文献，不是总量。缺证（含旧稿）改 `unchecked`；不得断言行业空白。节点回填 `node_id`，只有所有关联格均核为 `sparse` 才可考虑本轮，仍须用户确认。
 
-| 字段 | 写什么 |
-|------|--------|
-| `query` | 实际用的检索词 |
-| `hits` | 本次取回的条数（只是一页，不是总量） |
-| `pubs` | 最多 3 个代表公开号 |
-| `note` | 为什么判成这一档，一句；用了专利 MCP 的写明数据库名 |
-
-命中多且方案接近 → `dense`；有区别空间 → `sparse`；检索失败或没跑 → `unchecked`，**不写** `query` / `hits`。不要把核心件的对比清单整段复制进矩阵。
-
-### 用专利 MCP 填密度
-
-会话里有专利 MCP（工具名或描述涉及专利的检索、著录、全文等）时，用它替代上面的公布站副本：
-
-- **先读后调**：读工具描述与入参表。第一格只取第 1 页，读返回核对是否真成功（有无 `error` / `code`）、结果是否切题；核对通过后其余格照用，不再逐格试探。
-- **每格查一次就够**：只取第 1 页，条数与公布站一页相当（约 10 条；工具不能自定条数的，用它默认的第一页），不翻页、不补详情。带上核心件的专利类型；语义入口给一句「手段＋功效」，关键词入口从最保守形态写起，试了几次都不通就退到不带字段的词。
-- **口径不变**：`hits` 仍写本次取回的条数，整张矩阵同一口径。返回里的精确总数写进 `note`（如「精确总数约 230」）；封顶值（如恒为 2000）与「本页是否取满」都不当总量。
-- **回退**：调用失败或核对不过 → 该格先用公布站副本查一次；仍失败就标 `unchecked`。
-
-`dense` 的格子可以立项，但**不得列为本轮**。立项后把落在这一格的节点编号回填到 `node_id`。
-
-落盘 `outputs/{案件}/fence/matrix.yaml`（接着突围的示例；公开号为示意）：
+落盘 `outputs/{案件}/fence/matrix.yaml`（接着突围的虚构示例，公开号和摘录均非真实证据）：
 
 ```yaml
 version: 2
@@ -56,6 +38,10 @@ effects:
     label: 单手更换不漏
   - id: e2
     label: 防止未装到位
+originals:
+  - {pub_number: CN210000001U, section: description, locator: "[0012]", text: "按动卡扣即可单手快拆，阀口同步关闭以防漏。"}
+  - {pub_number: CN210000006U, section: claim, locator: 权1, text: "螺纹旋紧至限位时露出标线以防止未装到位。"}
+  - {pub_number: CN210000007A, section: description, locator: "[0020]", text: "通过微动开关检测到位，防止未装到位即启动。"}
 cells:
   - mean: m1
     effect: e1
@@ -64,14 +50,18 @@ cells:
     query: 卡扣 滤芯 快拆 密封
     hits: 9
     pubs: [CN210000001U, CN210000002U]
-    note: 多为单卡扣无导向筋，卡扣加导向筋的组合少见。
+    scope: reviewed
+    relations:
+      - {mean: m1, effect: e1, pub_number: CN210000001U, section: description, locator: "[0012]", quote: "按动卡扣即可单手快拆，阀口同步关闭以防漏", mean_phrase: 卡扣, effect_phrase: 防漏, verified: true, related: true}
+    note: 示意库补查密封阀并核对两件原文，卡扣方案未见本案导向筋组合。
   - mean: m2
     effect: e1
-    density: dense
+    density: unchecked
+    scope: sample
     query: 螺纹 滤芯 接口 密封
     hits: 31
     pubs: [CN210000003U, CN210000004U, CN210000005A]
-    note: 螺纹旋紧是常规做法，公开方案很多。
+    note: 仅公布站各词首页并集，未核关联。
   - mean: m2
     effect: e2
     density: sparse
@@ -79,7 +69,10 @@ cells:
     query: 螺纹 旋紧 到限 指示
     hits: 4
     pubs: [CN210000006U]
-    note: 带到位指示的少。
+    scope: reviewed
+    relations:
+      - {mean: m2, effect: e2, pub_number: CN210000006U, section: claim, locator: 权1, quote: 螺纹旋紧至限位时露出标线以防止未装到位, mean_phrase: 螺纹旋紧, effect_phrase: 防止未装到位, verified: true, related: true}
+    note: 示意库补查限位并核权1，标线方案与本案机械止挡不同。
   - mean: m3
     effect: e1
     density: unchecked
@@ -90,7 +83,10 @@ cells:
     query: 滤芯 霍尔 到位 检测
     hits: 3
     pubs: [CN210000007A]
-    note: 多为机械微动开关，磁环加霍尔的少。
+    scope: reviewed
+    relations:
+      - {mean: m3, effect: e2, pub_number: CN210000007A, section: description, locator: "[0020]", quote: "通过微动开关检测到位，防止未装到位即启动", mean_phrase: 微动开关检测到位, effect_phrase: 防止未装到位, verified: true, related: true}
+    note: 示意库补查并核说明书，微动开关与本案磁环加霍尔不同。
 ```
 
 此时 `node_id` 可以先空着，立项后回填。

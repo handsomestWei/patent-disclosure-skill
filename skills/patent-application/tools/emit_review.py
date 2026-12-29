@@ -98,6 +98,9 @@ def main() -> int:
     parser.add_argument("--dir", required=True, type=Path)
     parser.add_argument("--issues", type=Path)
     parser.add_argument("--draft", default="")
+    parser.add_argument("--evidence", type=Path, help="可选：待审权要的 claim_evidence.json")
+    parser.add_argument("--case-id")
+    parser.add_argument("--version")
     parser.add_argument("--has-disclosure", action="store_true")
     parser.add_argument("--has-as-filed", action="store_true")
     parser.add_argument("--offline", action="store_true", help="不请求 GitHub，核对页只显示仓库链接")
@@ -106,6 +109,13 @@ def main() -> int:
     directory.mkdir(parents=True, exist_ok=True)
     try:
         issues = _load_issues(args.issues.expanduser().resolve() if args.issues else None, directory)
+        links = None
+        if args.evidence or args.case_id or args.version:
+            if not (args.evidence and args.case_id and args.version):
+                raise ValueError("关联索引须同时指定 --evidence、--case-id、--version")
+            from claim_trace import review_links
+
+            links = review_links(directory, args.evidence, args.case_id, args.version, issues)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print("REVIEW_EMIT: ok=0")
         print(str(exc), file=sys.stderr)
@@ -123,6 +133,8 @@ def main() -> int:
     if draft.is_file():
         meta["draft_sha256"] = hashlib.sha256(draft.read_bytes()).hexdigest()
     payload = {"meta": meta, "issues": issues}
+    if links is not None:
+        payload["evidence_links"] = links
     (directory / "review.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (directory / "审稿意见.md").write_text(render_markdown(issues, meta), encoding="utf-8")
     print(f"REVIEW_EMIT: ok=1 issues={len(issues)}")

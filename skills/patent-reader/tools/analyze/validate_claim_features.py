@@ -45,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--write",
         action="store_true",
-        help="无硬错误时将规范化清单写回 -i，核验结果只写入报告",
+        help="无硬错误时将规范化清单及本次 verification 写回 -i，逐行 checks 只写入报告",
     )
     args = ap.parse_args(argv)
 
@@ -59,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     data = result.pop("data")
-    report = {"pub_number": data["pub_number"], **result}
+    report = {"pub_number": data["pub_number"], "version": data.get("version"), **result}
     out_path = args.output or Path(str(args.input) + ".lint.json")
     out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 

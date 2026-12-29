@@ -87,9 +87,14 @@ def _date_error(item: dict, seed: dict, text: str) -> str:
     return ""
 
 
-def _verify_source(source: dict, snapshot: dict) -> tuple[dict | None, str]:
+def official_url(url: Any) -> bool:
+    return https_url(url) and ("." + urlsplit(url).hostname).endswith(".gov.cn")
+
+
+def verify_source(source: dict, snapshot: dict) -> tuple[dict | None, str]:
+    """简报与单条核查共用；仅成功时回填抓取时间及种子编号。"""
     url = source.get("source_url")
-    if not https_url(url) or not ("." + urlsplit(url).hostname).endswith(".gov.cn"):
+    if not official_url(url):
         return None, "source_url 不是受支持的官方 HTTPS 地址"
     # 不把重定向前的 url、栏目本身或 items[].url 当成实际抓取的正文。
     rows = [
@@ -138,7 +143,7 @@ def bind_snapshot(data: dict, snapshot: dict | None, errs: list[str], warns: lis
             source["fetch_status"] = "unverified"
             warns.append(f"{sid} {reason}，降为未核原文")
             continue
-        seed, error = _verify_source(source, snapshot)
+        seed, error = verify_source(source, snapshot)
         if error:
             errs.append(f"{sid} {error}；请补齐快照或将 fetch_status 降为 unverified")
         else:

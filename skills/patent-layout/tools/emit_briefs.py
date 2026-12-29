@@ -67,10 +67,12 @@ def _cell_lines(mx: dict[str, Any], node: dict[str, Any]) -> list[str]:
         line = f"- **{m} × {e}**（{means.get(m, m)} × {effects.get(e, e)}）· {DENSITY_ZH.get(c['density'], c['density'])}"
         if c["query"]:
             hits = c["hits"] if c["hits"] is not None else "—"
-            line += f"：检索词「{c['query']}」，命中 {hits}"
+            line += f"：检索词「{c['query']}」，候选 {hits}，已核同篇关联 {c['support_count']} 篇"
         if c["pubs"]:
             line += "，代表 " + "、".join(c["pubs"])
         out.append(line + "。")
+        for r in c["relations"]:
+            out.append(f"  - {r['pub_number']} {r['locator']}：{r['quote']}")
         if c["note"]:
             out.append(f"  - 判断依据：{c['note']}")
     return out
@@ -146,7 +148,9 @@ def render_brief(model: dict[str, Any], family: dict[str, Any], node: dict[str, 
     if is_core:
         if node["independent"]:
             L += ["独权必要特征（突围稿里的编号）：", ""]
-            L += [f"- **{f['id']}** {f['text']}" for f in node["independent"]]
+            for f in node["independent"]:
+                source = f"（`{f['qualified_id']}`）" if f.get("qualified_id") else ""
+                L.append(f"- **{f['id']}** {f['text']}{source}")
             L.append("")
         if any(d["core"] == node["id"] for d in model["deps"]):
             L += _dep_tree_lines(model, node) + [""]

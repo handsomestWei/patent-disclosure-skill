@@ -1,10 +1,13 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-import json
+import csv
 import sys
 import tempfile
 import unittest
+from datetime import datetime
+from decimal import Decimal
+from itertools import groupby
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,7 +39,7 @@ class ReviewToolTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "out"
             payload = extract(EXAMPLE / "claims.md", out)
-            self.assertEqual(payload["claim_count"], 2)
+            self.assertEqual(payload["claim_count"], 9)
             self.assertTrue((out / "权利要求书.md").is_file())
             self.assertTrue((out / "draft.md").is_file())
 
@@ -46,7 +49,7 @@ class ReviewToolTests(unittest.TestCase):
             source = out / "input.md"
             original = (EXAMPLE / "claims.md").read_bytes()
             source.write_bytes(original)
-            self.assertEqual(extract(source, out)["claim_count"], 2)
+            self.assertEqual(extract(source, out)["claim_count"], 9)
             with self.assertRaisesRegex(ValueError, "另建空的审稿目录"):
                 extract(source, out)
             self.assertEqual(source.read_bytes(), original)
@@ -66,7 +69,7 @@ class ReviewToolTests(unittest.TestCase):
         codes = {item["code"] for item in findings}
         self.assertIn("LOGIC_AND_TO_OR", codes)
         self.assertIn("PREFERRED_VALUE_IN_CLAIM1", codes)
-        self.assertIn("AMENDMENT_SCOPE", codes)
+        self.assertEqual({item["claim"] for item in findings if item["code"] == "AMENDMENT_SCOPE"}, {1, 9})
         self.assertNotIn("AS_FILED_MISSING", codes)
 
     def test_missing_sources_stay_unchecked(self) -> None:
@@ -76,10 +79,34 @@ class ReviewToolTests(unittest.TestCase):
         self.assertIn("AS_FILED_MISSING", codes)
         self.assertNotIn("LOGIC_AND_TO_OR", codes)
 
-    def test_compare_detects_relation_change(self) -> None:
+    def test_trial_log_has_both_single_condition_counterexamples(self) -> None:
+        with (EXAMPLE / "B17_R17_trace.csv").open(encoding="utf-8", newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        seen = set()
+        for clip, samples in groupby(rows, key=lambda r: r["Clip"]):
+            with self.subTest(clip=clip):
+                window = list(samples)
+                self.assertEqual(len(window), 5)
+                times = [datetime.fromisoformat(r["Time"]) for r in window]
+                self.assertEqual([(b - a).total_seconds() for a, b in zip(times, times[1:])], [0.05] * 4)
+                offsets = [30 - Decimal(r["Gap_mm"]) for r in window]
+                self.assertTrue(all(x * offsets[-1] > 0 for x in offsets))
+                distance = abs(offsets[-1])
+                rate = (distance - abs(offsets[0])) / Decimal("0.20")
+                seen.add((distance > 4, rate > 2))
+                direction = "Q_L" if offsets[-1] > 0 else "Q_R"
+                self.assertEqual(window[-1]["Start"], direction if distance > 4 and rate > 2 else "-")
+        self.assertTrue({(True, False), (False, True), (True, True)} <= seen)
+
+    def test_compare_distinguishes_logic_timing_and_new_device_claim(self) -> None:
         payload = compare_files(EXAMPLE / "as_filed.md", EXAMPLE / "claims.md", None)
-        kinds = [kind for row in payload["changes"] for kind in row["change"]]
-        self.assertIn("relation_change", kinds)
+        changes = {row["claim"]: row for row in payload["changes"]}
+        self.assertEqual(set(changes), {1, 6, 9})
+        self.assertIn("relation_change", changes[1]["change"])
+        self.assertIn("added_limitation", changes[1]["change"])
+        self.assertIn("停止时起", changes[6]["base"])
+        self.assertIn("启动时起", changes[6]["other"])
+        self.assertEqual(changes[9]["change"], ["added"])
 
     def test_emit_markdown_lists_required_fields(self) -> None:
         text = render_markdown(

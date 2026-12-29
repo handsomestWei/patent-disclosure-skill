@@ -116,9 +116,11 @@ def normalize_intake(raw: dict, *, case_dir: Path) -> dict:
     return {
         "submitted_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "case_id": case_id,
+        **{key: raw[key] for key in ("version", "doc_id") if key in raw},
         "session_id": session_id,
         "scene": scene,
         "left": {
+            **{key: left[key] for key in ("case_id", "doc_id", "version", "claims_sha256", "stage") if key in left},
             "source": source,
             "pub_number": pub if source == "pub" else "",
             "claims_text": str(left.get("claims_text") or "").strip(),

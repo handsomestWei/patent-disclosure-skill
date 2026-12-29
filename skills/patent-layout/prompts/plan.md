@@ -25,7 +25,7 @@
 - `distinct_from_core`（外围必填）：与核心的差异特征。不能把核心的必要特征再说一遍。
 - `why`：为何单独立项；不列本轮的，写为何先放下。
 - 批次 `batch`：`now` 本轮 / `next` 下轮 / `reserve` 储备。`next`、`reserve` 必须写 `trigger`（触发条件，如「量产前」「竞品出现时」）。
-- **列为本轮的条件**：外围所在格仍是落点空间（`sparse`）且材料够（`material_ok: true`）。公开方案已较多、尚未检索或材料不够的，放 `next` 或 `reserve`，写清触发条件。本轮合计核心 ≤ 2、外围 ≤ 3。
+- **列为本轮的条件**：新写核心及外围都有对应格，所有关联格均有同篇依据、复核为 `sparse`，且材料够（`material_ok: true`）。否则放 `next` 或 `reserve` 并写触发条件。综合密度先看是否有 `dense`，再看有无 `unchecked`；无对应格也记 `unchecked`。本轮合计核心 ≤ 2、外围 ≤ 3。
 - `geography_note`：本趟只出中国交底。
 - `filing_note`：提交顺序提示，见下。
 
@@ -48,8 +48,8 @@
 | 核心缩权 | 从核心件拿掉 |
 | 从属退路 | 可放从属的 |
 | 密 / dense | 公开方案已较多 |
-| 疏 / sparse | 仍有落点空间 |
-| 未查 / unchecked | 尚未检索 |
+| 疏 / sparse | 复核范围内有具体差异 |
+| 未查 / unchecked | 未查或关联待核 |
 
 落盘 `outputs/{案件}/fence/family.yaml`（接着矩阵的示例，换成案情）。`title` 必须含「专利布局」，并点明保护型 1+N：
 
@@ -139,7 +139,7 @@ python skills/patent-layout/tools/check_layout.py --family outputs/{案件}/fenc
 ```
 
 - `LAYOUT_ERROR:…`：逐条改底稿再跑，不带错往下走。
-- `LAYOUT_WARN:…`：不挡流程的疑点（如本轮节点所在格尚未检索）。能改就改；用户明确要求保留的，在对话里说一句。
+- `LAYOUT_WARN:…`：不挡流程的疑点（如替代实现未关联绕行路线）。能改就改；用户明确要求保留的，在对话里说一句。
 
 ## 出页面
 

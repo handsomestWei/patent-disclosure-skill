@@ -43,3 +43,18 @@ issue_item:
   - status
   - blocking
   - round_opened
+
+# 可选顶层字段；老案不补造历史。见 material_tracking.md。
+material_tracking:
+  materials: "逻辑 id → {path, version, pointer?}"
+  records: "完整 qualified_id 或本地 id → {kind, depends_on: [id, ...]}"
+  retired: "可选，显式撤下的 id 列表"
+impact_history_item:
+  - at
+  - round
+  - spec        # 当次 material_tracking 副本
+  - observed    # 每项 sha256、可选 value_sha256 或 error
+  - changed
+  - unknown
+  - pending     # 记录 id → {status: unconfirmed|unknown|needs_review, causes}
+  - review      # 仅复核事件：ids、path、sha256

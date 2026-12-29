@@ -656,21 +656,21 @@ function renderMatrix() {
     if (!c) return '<td><div class="mcell na" title="未列入矩阵">—</div></td>';
     const n = nodeById[c.node];
     const dim = n && !S.batch.has(n.batch) ? ' dimmed' : '';
-    return `<td><button class="mcell ${c.density}${dim}${selCls('cell', key, 'sel')}" data-cell="${key}"><span>${DENS_SHORT[c.density]}</span>${c.hits != null ? `<span class="h">命中 ${c.hits}</span>` : ''}${n ? nid(n.id) : ''}</button></td>`;
+    return `<td><button class="mcell ${c.density}${dim}${selCls('cell', key, 'sel')}" data-cell="${key}"><span>${DENS_SHORT[c.density]}</span>${c.hits != null ? `<span class="h">候选 ${c.hits}</span>` : ''}${n ? nid(n.id) : ''}</button></td>`;
   }).join('')}</tr>`).join('');
   $('#view').innerHTML = `<div class="mx-wrap">
     <div class="card"><table class="mx"><thead>${head}</thead><tbody>${rows}</tbody></table></div>
     <div class="side">
       <div class="card"><div class="card-h">图例</div><div class="mx-legend">
-        <div class="row"><span class="blk" style="background:var(--d-dense)"></span>公开方案已较多（壁垒区）· ${counts.dense} 格</div>
-        <div class="row"><span class="blk" style="background:var(--d-sparse)"></span>仍有落点空间（机会区）· ${counts.sparse} 格</div>
-        <div class="row"><span class="blk" style="background:var(--d-unchecked)"></span>尚未检索 · ${counts.unchecked} 格</div>
+        <div class="row"><span class="blk" style="background:var(--d-dense)"></span>${DENS.dense} · ${counts.dense} 格</div>
+        <div class="row"><span class="blk" style="background:var(--d-sparse)"></span>${DENS.sparse} · ${counts.sparse} 格</div>
+        <div class="row"><span class="blk" style="background:var(--d-unchecked)"></span>${DENS.unchecked} · ${counts.unchecked} 格</div>
         <div class="row"><span class="blk mcell na" style="height:18px"></span>未列入矩阵</div>
       </div></div>
       <div class="card"><div class="card-h">读法</div><div class="prose">
         <p>行是手段，列是交底里写过的技术效果；格子里的编号是落在这一格的节点。</p>
-        <p>公开方案已较多的格子，这一轮不展开。没跑检索的格子标「尚未检索」，不能当作空白或蓝海。</p>
-        <p>点格子可看检索词、命中数和代表公开号。</p>
+        <p>候选数不是同篇支持数。仅查首页或合并各词结果，不能推断有布局空间。</p>
+        <p>点格子可看检索词、代表公开号和已核关联摘录。</p>
       </div></div>
     </div>
   </div>`;
@@ -851,8 +851,9 @@ function drawerCell(key) {
   const c = MX.cells[key];
   const head = `<div class="dr-title"><div class="top"><span class="tg s-pending mono">${esc(m)} × ${esc(e)}</span><span class="tg ${c.density === 'dense' ? 's-open' : c.density === 'sparse' ? 's-blocked' : 's-pending'}">${DENS[c.density]}</span></div><h2>${esc((meanById[m] || {}).label)} × ${esc((effById[e] || {}).label)}</h2></div>`;
   let b = '';
-  if (c.density === 'unchecked') b += `<div class="callout" style="margin-bottom:14px">${I.info}<span>这一格没跑检索，不能当作空白或蓝海。</span></div>`;
-  b += `<div class="sec"><dl class="kv"><dt>检索词</dt><dd class="mono">${esc(c.query) || '—'}</dd><dt>命中</dt><dd>${c.hits == null ? '—' : c.hits + ' 条'}</dd><dt>对应节点</dt><dd>${c.node ? idPill(c.node) + ' ' + esc(nodeTitle(c.node)) : '—'}</dd></dl></div>`;
+  if (c.density === 'unchecked') b += `<div class="callout" style="margin-bottom:14px">${I.info}<span>${c.scope === 'failed' ? '检索失败' : c.scope === 'sample' ? '仅有样本' : '尚未核定密度'}，不能当作空白或蓝海。</span></div>`;
+  b += `<div class="sec"><dl class="kv"><dt>检索词</dt><dd class="mono">${esc(c.query) || '—'}</dd><dt>取回候选</dt><dd>${c.hits == null ? '—' : c.hits + ' 条'}</dd><dt>已核同篇关联</dt><dd>${c.support_count} 篇</dd><dt>对应节点</dt><dd>${c.node ? idPill(c.node) + ' ' + esc(nodeTitle(c.node)) : '—'}</dd></dl></div>`;
+  if (c.relations.length) b += sec('关联原文', c.relations.map(r => `<div class="box">${esc(r.pub_number)} ${esc(r.locator)}：${esc(r.quote)}</div>`).join(''));
   if (c.pubs.length) b += sec('代表公开号', `<div class="chips">${c.pubs.map(p => `<span class="pill" style="cursor:default">${esc(p)}</span>`).join('')}</div>`);
   if (c.note) b += sec('判断', `<div class="box">${esc(c.note)}</div>`);
   return { head, body: b };

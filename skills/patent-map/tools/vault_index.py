@@ -219,13 +219,15 @@ def _means_effects(body: str) -> list[tuple[str, str]]:
     return pairs
 
 
-def note_to_record(path: Path, vault: Path) -> dict | None:
-    try:
-        text = path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None
+def note_to_record(path: Path, vault: Path, text: str | None = None) -> dict | None:
+    if text is None:
+        try:
+            text = path.read_text(encoding="utf-8-sig", errors="replace")
+        except OSError:
+            return None
     fm, body = _parse_frontmatter(text)
-    pub = str(fm.get("pub_number") or "").strip()
+    explicit_pub = fm["pub_number"].strip() if isinstance(fm.get("pub_number"), str) else ""
+    pub = explicit_pub
     if not pub:
         m = re.search(r"(CN\d{9,}[A-Z]?)", path.name, re.I)
         pub = m.group(1).upper() if m else ""
@@ -250,6 +252,9 @@ def note_to_record(path: Path, vault: Path) -> dict | None:
     real = te_source in ("agent", "section7")
     return {
         "pub": pub,
+        # 旧笔记可凭文件名显示在其他视图，但不能由路径绑定权项。
+        "version": fm["version"].strip() if explicit_pub and isinstance(fm.get("version"), str) else "",
+        **{k: fm[k] for k in ("kind_code", "claim_features_verification", "verified", "verification") if k in fm},
         "title": title[:120],
         "one_liner": _one_liner(body, title),
         "domain": str(fm.get("domain") or "未分类").strip() or "未分类",
@@ -291,33 +296,37 @@ def scan_vault(vault: Path, papers_dir: str = "Research/Patents") -> list[dict]:
         return []
     db = cache_db_path(vault)
     conn = _connect(db)
-    notes: list[dict] = []
-    seen_pub: set[str] = set()
+    notes: dict[tuple[str, str], dict] = {}
     keep: set[str] = set()
     try:
         for md in sorted(root.rglob("*.md")):
             if "_解读_" not in md.name or md.name.startswith("_"):
                 continue
             rel = str(md.relative_to(vault)).replace("\\", "/")
+            try:
+                mtime, size = file_stamp(md)
+                text = md.read_text(encoding="utf-8-sig", errors="replace")
+            except OSError:
+                continue
             keep.add(rel)
-            mtime, size = file_stamp(md)
+            # 同路径、同长度、同时间戳（含跨库）仍可能换版。旧缓存无指纹，强制重解析。
+            digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
             rec = load_cached(conn, rel, mtime, size)
+            if rec is not None and rec.pop("_note_sha256", None) != digest:
+                rec = None
             if rec is None:
-                rec = note_to_record(md, vault)
+                rec = note_to_record(md, vault, text)
                 if rec:
-                    upsert(conn, rel, mtime, size, rec)
+                    upsert(conn, rel, mtime, size, {**rec, "_note_sha256": digest})
             if not rec:
                 continue
-            pub = rec.get("pub") or ""
-            if pub in seen_pub:
-                continue
-            seen_pub.add(pub)
-            notes.append(rec)
+            key = (re.sub(r"\s+", "", rec["pub"]).upper(), rec["version"])
+            notes[key] = rec  # 同目录同版按文件名保留日期较新的解读。
         drop_missing(conn, keep)
         conn.commit()
     finally:
         conn.close()
-    return notes
+    return list(notes.values())
 
 
 def domain_id_of(name: str) -> str:

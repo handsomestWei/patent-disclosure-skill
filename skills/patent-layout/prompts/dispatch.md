@@ -7,7 +7,7 @@
 只处理用户确认里的节点 id，改 `family.yaml` 的 `batch`，使本轮满足：核心 ≤ 2、外围 ≤ 3，且
 
 - 本轮节点 `material_ok` 不为 false  
-- 本轮外围 `matrix_density` 是 `sparse`（不是 `dense`，也不该是 `unchecked`）  
+- 本轮新写节点的全部对应格均有同篇关联依据且为 `sparse`；缺证须先补核，不能仅改 `matrix_density`
 - 外围带 `n_class`：`improve` | `alternative` | `scenario` | `chain`  
 - 改成 `next` / `reserve` 的节点补上 `trigger`
 

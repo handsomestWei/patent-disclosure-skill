@@ -87,6 +87,14 @@ class FencePageBrowserTests(unittest.TestCase):
                 )
             self.assertIn("推荐分件", self.page.inner_text("#summary"))
 
+            self.page.click('.tab:has-text("功效矩阵")')
+            self.page.click('.mcell[data-cell="m1|e1"]')
+            self.page.wait_for_selector("#drawer.open")
+            body = self.page.inner_text("#dr-body")
+            self.assertIn("已核同篇关联", body)
+            self.assertIn("TEST1 权1：冲击时摩擦打滑保护减速器", body)
+            self.page.keyboard.press("Escape")
+
             # 选中外围 → 抽屉显示必要特征、差异与它挡住的路线
             self.page.click('.tab:has-text("保护圈")')
             self._click_node("P3")

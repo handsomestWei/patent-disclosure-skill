@@ -77,6 +77,15 @@ def _lite_yaml(text: str) -> dict[str, Any]:
     return sections
 
 
+def load_seeds(path: Path) -> list[dict[str, Any]]:
+    data = _load_yaml(path)
+    return [seed for key in ("columns", "documents", "layer_b") for seed in data.get(key) or []]
+
+
+def window_start(today: str, months: int) -> str:
+    return (datetime.strptime(today, "%Y-%m-%d") - timedelta(days=int(months * 30.44))).strftime("%Y-%m-%d")
+
+
 def in_window(date: str, start: str, end: str) -> bool:
     return bool(date) and start <= date <= end
 
@@ -165,12 +174,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--brief-date", default="")
     args = ap.parse_args(argv)
     today = args.brief_date or datetime.now().strftime("%Y-%m-%d")
-    start = (datetime.strptime(today, "%Y-%m-%d") - timedelta(days=int(args.window_months * 30.44))).strftime("%Y-%m-%d")
-    data = _load_yaml(Path(args.sources))
-    seeds: list[dict[str, Any]] = []
-    for key in ("columns", "documents", "layer_b"):
-        seeds.extend(data.get(key) or [])
-    rows = [check_seed(s) for s in seeds]
+    start = window_start(today, args.window_months)
+    rows = [check_seed(s) for s in load_seeds(Path(args.sources))]
     health_items = []
     for r in rows:
         if r["status"] == "ok":

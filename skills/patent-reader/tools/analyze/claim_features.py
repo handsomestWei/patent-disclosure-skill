@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .claim_evidence import ClaimEvidence
+from .claim_evidence import ClaimEvidence, publication_version
 
 FEATURE_ID_RE = re.compile(r"^F\d+$")
 PARA_RE = re.compile(r"(?:说明书\s*)?(?:\[(\d{1,4})\]|(\d{1,4}))")
@@ -72,15 +72,29 @@ def normalize_claim_features(raw: Any, *, issues: list[str] | None = None) -> di
             "part_ids": _str_list(item.get("part_ids")),
             "figures": _str_list(item.get("figures")),
         }
-        for key in ("source_role", "support", "verification", "locator", "excerpt", "allowed_use"):
+        for key in ("source_role", "support", "verification", "locator", "excerpt", "allowed_use", "qualified_id"):
             value = item.get(key)
             if isinstance(value, str) and value.strip():
                 row[key] = value.strip()
+        if item.get("verified", True) is not True or ("verification" in item and "verification" not in row):
+            row["verification"] = "unverified"
+        for key in ("pub_number", "version", "kind_code"):
+            if key in item:
+                actual = item[key]
+                expected = raw.get(key)
+                if key == "kind_code":
+                    expected = publication_version({"pub_number": raw.get("pub_number")})
+                if key != "version":
+                    actual, expected = (re.sub(r"\s+", "", str(v or "")).upper() for v in (actual, expected))
+                if not actual or actual != expected:
+                    issues.append(f"{key}_mismatch:{fid}")
         features.append(row)
     pub = str(raw.get("pub_number") or "").strip()
-    case = str(raw.get("case_id") or pub).strip()
+    case = str(raw.get("case_id") or raw.get("evidence_case") or re.sub(r"\s+", "", pub).upper()).strip()
     version = str(raw.get("version") or "unspecified").strip() or "unspecified"
-    doc = str(raw.get("doc_id") or ("publication" if pub else "claims")).strip()
+    doc = str(raw.get("doc_id") or raw.get("evidence_doc") or ("publication" if pub else "claims")).strip()
+    if "evidence_version" in raw and raw["evidence_version"] != version:
+        issues.append("version_mismatch:evidence_version")
     for row in features:
         claim = row.get("claim_no")
         fid = row["feature_id"]
@@ -88,10 +102,23 @@ def normalize_claim_features(raw: Any, *, issues: list[str] | None = None) -> di
         if claim:
             bits.append(f"C{claim}")
         bits.append(fid if str(fid).upper().startswith("F") else f"F{fid}")
-        row["qualified_id"] = ":".join(bits)
+        supplied = row.get("qualified_id")
+        if supplied:
+            fields = supplied.split(":")
+            if len(fields) == 6 and re.fullmatch(r"P\d{4}", fields[-1]):
+                fields.pop()
+            # 允许跨包案号/角色，不能把另一公开号、版本或特征的引用挂到本行。
+            if (len(fields) != len(bits) or not all(fields) or fields[2:] != bits[2:]
+                    or (("case_id" in raw or "evidence_case" in raw or publication_version({"pub_number": fields[0]}))
+                        and fields[0] != case)
+                    or (("doc_id" in raw or "evidence_doc" in raw) and fields[1] != doc)):
+                issues.append(f"qualified_id_mismatch:{fid}")
+        else:
+            row["qualified_id"] = ":".join(bits)
     out = {
         "pub_number": pub,
-        **{k: raw[k] for k in ("version", "kind_code", "case_id", "doc_id") if k in raw},
+        **{k: raw[k] for k in ("version", "kind_code", "case_id", "doc_id",
+                              "evidence_case", "evidence_doc", "evidence_version") if k in raw},
         "source": str(raw.get("source") or "").strip(),
         "features": features,
     }
@@ -108,6 +135,8 @@ def validate_claim_features(
 ) -> dict:
     """claims 可传整个 synthesis_bundle、权项行或权号→正文；passed 不代表已核。"""
     issues: list[str] = []
+    if isinstance(raw, dict) and (version := publication_version(raw)):
+        raw = {**raw, "version": version}
     data = normalize_claim_features(raw, issues=issues)
     evidence = ClaimEvidence(
         data, manifest=manifest, claims=claims, raw_sections=raw_sections,
@@ -140,13 +169,20 @@ def validate_claim_features(
         else:
             checks.append(evidence.check(feat))
     issues.extend(evidence.issues)
-    verified = all(
-        c["claim_text"] == "verified" and c["desc_paras"] in ("present", "not_cited")
-        for c in checks
-    )
+    verified = bool(checks)
+    for feat, check in zip(data["features"], checks):
+        if check["claim_text"] != "verified" or check["desc_paras"] not in ("present", "not_cited"):
+            verified = False
+            if feat.get("verification") == "verified":
+                feat.pop("verification")  # 不能把输入自报的已核状态写给未核行。
+        if feat.get("verification", "verified") != "verified":
+            verified = False
+            evidence.warnings.append(f"feature_verification_unconfirmed:{feat['feature_id']}")
+    # 只交接本次逐行原文/段号核验结果，不沿用输入自报状态或旧 lint。
+    data["verification"] = "failed" if issues else "verified" if verified else "unverified"
     return {
         "passed": not issues,
-        "verification": "failed" if issues else "verified" if verified else "unverified",
+        "verification": data["verification"],
         "checks": checks,
         "issues": issues,
         "warnings": evidence.warnings,
@@ -177,8 +213,11 @@ def validate_claim_features_file(
     source = read_object(root / "source_manifest.json")
     if manifest and source:
         for key in ("pub_number", "version", "kind_code", "evidence_scope"):
-            target = re.sub(r"\s+", "", str(manifest.get(key) or "")).upper()
-            actual = re.sub(r"\s+", "", str(source.get(key) or "")).upper()
+            if key == "version":
+                target, actual = publication_version(manifest), publication_version(source)
+            else:
+                target = re.sub(r"\s+", "", str(manifest.get(key) or "")).upper()
+                actual = re.sub(r"\s+", "", str(source.get(key) or "")).upper()
             if target and target != actual:
                 raise ValueError(f"source_manifest_mismatch:{key}:{target}!={actual}")
     bundle = read_object(bundle_path or root / "synthesis_bundle.json")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,11 +13,12 @@ from pathlib import Path
 
 OA_TOOLS = Path(__file__).resolve().parents[1] / "tools"
 CHART_TOOLS = Path(__file__).resolve().parents[2] / "patent-chart" / "tools"
-COPIED = ("emit_chart.py", "highlights.py", "write_intake.py")
+COPIED = ("emit_chart.py", "chart_refs.py", "highlights.py", "write_intake.py")
 HTML = ("chart_view.html", "chart_view.css", "chart_view.js")
 
 
 class ChartToolsSyncTests(unittest.TestCase):
+    @unittest.skipUnless(CHART_TOOLS.is_dir(), "独立分发时没有对照包可供比对")
     def test_copied_files_match_chart_package(self) -> None:
         for name in COPIED:
             src = CHART_TOOLS / name
@@ -75,4 +77,8 @@ class ChartToolsSyncTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    if sys.argv[1:] == ["--sync"]:
+        for name in (*COPIED, *(f"html/{name}" for name in HTML)):
+            shutil.copyfile(CHART_TOOLS / name, OA_TOOLS / name)
+    else:
+        unittest.main()

@@ -13,4 +13,4 @@
 
 ## 回案卷
 
-更新 yaml → `validate_docket.py` → `emit_tracker.py`。下一 phase：`triage`（仍有阻塞则继续本 phase）或用户消失则 `terminal_blocked`。
+更新 yaml → 补材已落盘时按 `references/material_tracking.md` 更新材料并运行 `track_changes.py --yaml …` → `validate_docket.py` → `emit_tracker.py`。下一 phase：`triage`（仍有阻塞则继续本 phase）或用户消失则 `terminal_blocked`。

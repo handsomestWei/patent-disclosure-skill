@@ -452,12 +452,17 @@ def parse_role_args(values: list[str]) -> tuple[list[tuple[str, str]], str]:
 
 
 def _is_real_file(path: str) -> bool:
-    """操作系统按原样写法认得出的普通文件。
-
-    不经过 ``Path``：``Path("draft.md/")`` 会把尾斜杠吃掉，把系统打不开的写法当成合法路径。
-    """
+    """角色回答必须指向普通文件，且不能靠折叠无效的目录部分命中。"""
     import os
 
+    if os.name == "nt":
+        # Win32 在访问文件前就会折叠尾部的 /. 和中途的 ..。
+        # 先保留原始末段，再逐个检查被 .. 消去的目录；合法的 sub/../ 仍可作答。
+        if os.path.basename(path) in ("", ".", ".."):
+            return False
+        for parent in Path(path).parents:
+            if parent.name == ".." and not parent.parent.is_dir():
+                return False
     return os.path.isfile(path)
 
 

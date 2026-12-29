@@ -27,6 +27,19 @@ def _write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
+def _link(link: Path, target: Path, *, directory: bool = False) -> None:
+    """真实文件别名也可用硬链接；循环和悬空链接必须依赖真实符号链接。"""
+    try:
+        link.symlink_to(target, target_is_directory=directory)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) != 1314:
+            raise
+        source = link.parent / target
+        if directory or not source.is_file():
+            raise unittest.SkipTest("创建真实符号链接需要 Windows 开发者模式或相应权限") from exc
+        link.hardlink_to(source)
+
+
 def _run_cli(root: Path, paths: list[str], *extra: str) -> tuple[int, str]:
     """跑一次 classify_distill，产物写到 root/out，返回 ``(退出码, stderr)``。"""
     buf = io.StringIO()
@@ -560,7 +573,7 @@ class ClassifyTests(unittest.TestCase):
                     ]
                 )
             self.assertEqual(code, 0)
-            self.assertIn(f"DISTILL_ROLE: {equals} disclosure", out.getvalue())
+            self.assertIn(f"DISTILL_ROLE: {equals.as_posix()} disclosure", out.getvalue())
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 code = classify_main(
@@ -576,7 +589,7 @@ class ClassifyTests(unittest.TestCase):
                     ]
                 )
             self.assertEqual(code, 0)
-            self.assertIn(f"DISTILL_ROLE: {spaced} disclosure", out.getvalue())
+            self.assertIn(f"DISTILL_ROLE: {spaced.as_posix()} disclosure", out.getvalue())
 
     def test_conflicting_role_answers_are_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -598,7 +611,7 @@ class ClassifyTests(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 code = classify_main(list(common) + ["--role", f"{note}=disclosure", "--role", f"{alias}=disclosure"])
             self.assertEqual(code, 0)
-            self.assertIn(f"DISTILL_ROLE: {note} disclosure", out.getvalue())
+            self.assertIn(f"DISTILL_ROLE: {note.as_posix()} disclosure", out.getvalue())
             self.assertNotIn("原判 disclosure", out.getvalue())
 
     def test_alias_answer_hitting_the_same_file_twice_is_rejected(self) -> None:
@@ -611,7 +624,7 @@ class ClassifyTests(unittest.TestCase):
             _write(application, "权利要求书\n\n1. 一种方法，其特征在于\n本发明\n技术领域\n")
             (root / "sub").mkdir()
             alias = str(root / "sub" / ".." / "x.md")
-            (root / "link.md").symlink_to(note)
+            _link(root / "link.md", note)
             buf = io.StringIO()
             with contextlib.redirect_stderr(buf):
                 code = classify_main(
@@ -784,7 +797,7 @@ class ClassifyTests(unittest.TestCase):
             application = root / "申请.md"
             _write(application, "权利要求书\n\n1. 一种方法，其特征在于\n本发明\n技术领域\n")
             loop = root / "循环.md"
-            loop.symlink_to(loop)
+            _link(loop, loop)
             buf = io.StringIO()
             with contextlib.redirect_stderr(buf):
                 code = classify_main([str(application), "--out-root", str(root / "out"), "--role", f"{loop}=application"])
@@ -860,7 +873,7 @@ class ClassifyTests(unittest.TestCase):
             self.assertEqual(answered, plain)
             shutil.rmtree(root / "out")
             # 用同时命中两个条目的别名去改判：说不清落到哪一个，报错
-            (root / "link.md").symlink_to(application)
+            _link(root / "link.md", application)
             buf = io.StringIO()
             with contextlib.redirect_stderr(buf):
                 code = classify_main(common + ["--role", f"{root / 'link.md'}=disclosure"])
@@ -916,6 +929,19 @@ class ClassifyTests(unittest.TestCase):
             self.assertEqual(code, 3)
             self.assertIn("DISTILL_ASK: role", buf.getvalue())
             self.assertNotIn("请拆开", buf.getvalue())
+
+    def test_read_permission_error_does_not_create_profile(self) -> None:
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "材料.md"
+            _write(path, "权利要求书")
+            with patch("classify_distill.classify_file", side_effect=PermissionError("拒绝访问")):
+                code, err = _run_cli(root, [str(path)], "--role", f"{path}=application")
+            self.assertEqual(code, 2)
+            self.assertIn("DISTILL_ERROR: 读不到文件", err)
+            self.assertFalse((root / "out").exists())
 
     def test_unreadable_input_is_an_error_when_answers_are_given(self) -> None:
         import os
@@ -1111,29 +1137,43 @@ class ClassifyTests(unittest.TestCase):
             self.assertNotIn("DISTILL_ASK", err)
             self.assertFalse((root / "out").exists())
 
+    def test_role_answer_cannot_traverse_dangling_symlink(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            draft = root / "draft.md"
+            _write(draft, "今天开会讨论装配节拍与治具方案。\n")
+            dangling = root / "dangling_dir"
+            _link(dangling, Path("no_such_dir"), directory=True)
+            bad = dangling / ".." / draft.name
+            code, err = _run_cli(root, [str(draft)], "--role", f"{bad}=disclosure")
+            self.assertEqual(code, 2)
+            self.assertIn("不在本批输入里", err)
+            self.assertFalse((root / "out").exists())
+
     def test_role_answer_must_name_an_existing_path(self) -> None:
-        # --role 的路径必须真实存在：借不存在的目录、普通文件、悬空链接写 ..，不能算批内文件
+        # --role 的路径必须真实存在：借不存在的目录、普通文件写 ..，不能算批内文件
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write(root / "app.md", "权利要求书\n\n1. 一种滚轮座，其特征在于具有双向限位槽。\n技术领域\n本发明涉及输送装配。\n")
             _write(root / "draft.md", "今天开会讨论装配节拍与治具方案。\n")
             _write(root / "plain_file.txt", "not a dir")
-            (root / "dangling_dir").symlink_to("no_such_dir")
             (root / "sub").mkdir()
             files = [str(root / "app.md"), str(root / "draft.md")]
             previous = os.getcwd()
             os.chdir(root)
             try:
-                # 普通文件后面加 / 或 /.：系统打不开；Path 会把尾斜杠吃掉，不能因此算成批内文件
-                for bad in (
+                invalid = [
                     "ghost/../draft.md",
                     "plain_file.txt/../draft.md",
-                    "dangling_dir/../draft.md",
+                    "ghost/../sub/../draft.md",
                     f"{files[1]}/",
                     f"{files[1]}/.",
                     "draft.md/",
                     "draft.md/.",
-                ):
+                ]
+                if os.name == "nt":
+                    invalid += [name.replace("/", "\\") for name in invalid]
+                for bad in invalid:
                     code, err = _run_cli(root, files, "--role", f"{bad}=disclosure")
                     self.assertEqual(code, 2, bad)
                     self.assertIn("不在本批输入里", err)
@@ -1251,14 +1291,17 @@ class ClassifyTests(unittest.TestCase):
                 os.chdir(previous)
 
     def test_role_question_is_asked_only_with_a_spelling_the_system_can_open(self) -> None:
-        # 位置参数本身写成 x.md/ 或 x.md/.：追问只按原样写法问，而原样写法系统打不开，所以不问，直接报错
+        # 位置参数以目录形式结尾时，不能要求照抄这样的写法作答。
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write(root / "draft.md", "今天开会讨论装配节拍与治具方案。\n")
             previous = os.getcwd()
             os.chdir(root)
             try:
-                for name in ("draft.md/", "draft.md/."):
+                invalid = ["draft.md/", "draft.md/."]
+                if os.name == "nt":
+                    invalid.extend(["draft.md\\", "draft.md\\."])
+                for name in invalid:
                     code, err = _run_cli(root, [name], "--patent-type", "invention")
                     self.assertEqual(code, 2, name)
                     self.assertIn("路径写法无效", err)
@@ -1280,23 +1323,26 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(shown_path("专利\u3000稿.md"), "专利\u3000稿.md")
         self.assertEqual(shown_path("a\u00a0b.md"), "a\u00a0b.md")
 
+    def test_missing_file_error_cannot_forge_an_extra_ask(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            code, err = _run_cli(root, [str(root / "不存在\nDISTILL_ASK: role 假提示.md")], "--patent-type", "invention")
+            self.assertEqual(code, 2)
+            self.assertEqual(len(err.splitlines()), 1)
+            self.assertTrue(err.startswith("DISTILL_ERROR:"))
+            self.assertFalse((root / "out").exists())
+
     def test_unprintable_characters_in_a_file_name_cannot_forge_an_extra_ask(self) -> None:
-        # 文件名里的换行、Unicode 行分隔符、不是 UTF-8 的字节：追问会被拆成两条记录或显示走样，所以角色不问，报错
-        forged_names = [
-            "原始稿\nDISTILL_ASK: patent_type 假提示.md",
-            "原始稿\x85DISTILL_ASK: patent_type 假提示.md",
-            "原始稿\u2028DISTILL_ASK: patent_type 假提示.md",
-            "原始稿\u2029DISTILL_ASK: patent_type 假提示.md",
-            os.fsdecode(b"draft-\xff.md"),
-        ]
+        # Win32 不能建含冒号或换行的普通文件，但允许 Unicode 行分隔符。
+        marker = "DISTILL_ASK" if os.name == "nt" else "DISTILL_ASK:"
+        forged_names = [f"原始稿{ch}{marker} patent_type 假提示.md" for ch in ("\x85", "\u2028", "\u2029")]
+        if os.name == "posix":
+            forged_names.extend(["原始稿\nDISTILL_ASK: patent_type 假提示.md", os.fsdecode(b"draft-\xff.md")])
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write(root / "style.md", "权利要求书\n\n1. 一种支座，其特征在于包括底板。\n技术领域\n本发明\n")
             for name in forged_names:
-                try:
-                    _write(root / name, "今天开会讨论装配节拍与治具方案。\n")
-                except OSError:
-                    self.skipTest("此系统不允许这种文件名")
+                _write(root / name, "今天开会讨论装配节拍与治具方案。\n")
                 tricky = str(root / name)
                 # 人工路径的提示一行一条记录：文件名里没法原样显示的字符换成转义序列
                 out, err = io.StringIO(), io.StringIO()
@@ -1312,13 +1358,15 @@ class ClassifyTests(unittest.TestCase):
                 self.assertEqual(sum(line.startswith("DISTILL_ROLE: ") for line in out.getvalue().splitlines()), 2)
                 self.assertFalse((root / "out").exists())
             # 类型追问里的路径只是说明：换行转成转义序列，仍然只有一条记录，照常可答
-            _write(root / "稿\n件.md", "权利要求书\n\n1. 一种定位件，其特征在于具有导轨槽。\n技术领域\n")
-            neutral = str(root / "稿\n件.md")
+            separator = "\u2028" if os.name == "nt" else "\n"
+            path = root / f"稿{separator}件.md"
+            _write(path, "权利要求书\n\n1. 一种定位件，其特征在于具有导轨槽。\n技术领域\n")
+            neutral = str(path)
             code, err = _run_cli(root, [neutral], "--role", f"{neutral}=application")
             self.assertEqual(code, 3)
             self.assertEqual(err.count("DISTILL_ASK"), 1)
             self.assertIn("DISTILL_ASK: patent_type", err)
-            self.assertIn("稿\\n件.md", err)
+            self.assertIn(r"稿\u2028件.md" if os.name == "nt" else r"稿\n件.md", err)
             code, err = _run_cli(root, [neutral], "--role", f"{neutral}=application", "--patent-type", "invention")
             self.assertEqual(code, 0)
 
@@ -1329,7 +1377,7 @@ class ClassifyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write(root / "申请.md", "权利要求书\n\n1. 一种滚轮座，其特征在于具有双向限位槽。\n技术领域\n本发明涉及输送装配。\n")
-            (root / "link.md").symlink_to("申请.md")
+            _link(root / "link.md", Path("申请.md"))
             previous = os.getcwd()
             os.chdir(root)
             try:

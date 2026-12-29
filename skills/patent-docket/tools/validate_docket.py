@@ -22,19 +22,30 @@ from docket_spec import (
     load_phase_table,
     phase_names,
 )
+from material_impact import check_history, scan, unresolved
 from stdio_utf8 import ensure_utf8_stdio
 
 
 def load_docket(path: Path) -> dict[str, Any]:
     import yaml
 
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    class DocketLoader(yaml.SafeLoader):
+        def construct_mapping(self, node, deep=False):
+            mapping = super().construct_mapping(node, deep)
+            if len(mapping) != len(node.value):
+                raise ValueError("docket.yaml 存在重复键，请核对材料、依赖或案卷字段")
+            return mapping
+
+    data = yaml.load(path.read_text(encoding="utf-8"), Loader=DocketLoader) or {}
     if not isinstance(data, dict):
         raise ValueError("docket.yaml 须为对象")
     return data
 
 
-def validate_docket(data: dict[str, Any], *, cfg: dict[str, Any] | None = None) -> list[str]:
+def validate_docket(
+    data: dict[str, Any], *, cfg: dict[str, Any] | None = None,
+    base: Path | None = None, check_completion: bool = True,
+) -> list[str]:
     errors: list[str] = []
     settings = cfg or load_docket_config()
     cap = int(settings["max_rounds"])
@@ -131,6 +142,18 @@ def validate_docket(data: dict[str, Any], *, cfg: dict[str, Any] | None = None) 
     if mode == "from_zero" and phase == "bootstrap_application":
         if not str(paths.get("disclosure_md") or paths.get("disclosure_dir") or "").strip():
             errors.append("从零进入申请手之前必须已有交底路径")
+    if "material_tracking" in data or "impact_history" in data:
+        try:
+            check_history(data)
+            history = data.get("impact_history", [])
+            if base is not None and scan(data, base) is not None:
+                errors.append("材料或依赖尚未同步，请先运行 track_changes.py")
+            if phase == "terminal_complete" and check_completion:
+                if (not history or history[-1]["spec"] != data["material_tracking"]
+                        or unresolved(history[-1])):
+                    errors.append("terminal_complete 前须完成材料追踪、补证与受影响记录复核")
+        except (KeyError, TypeError, AttributeError, ValueError) as exc:
+            errors.append(f"材料追踪无效: {exc}")
     return errors
 
 
@@ -145,13 +168,15 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         data = load_docket(path)
-        errors = validate_docket(data)
+        errors = validate_docket(data, base=path.parent)
     except Exception as exc:
         print(f"DOCKET_ERROR: {exc}", file=sys.stderr)
         return 2
     if errors:
         print("DOCKET_ERROR: " + "; ".join(errors), file=sys.stderr)
         return 2
+    if data.get("impact_history") and unresolved(data["impact_history"][-1]):
+        print("DOCKET_REVIEW: 案卷结构有效，材料或依赖仍待复核")
     print("DOCKET_OK:", str(path), flush=True)
     return 0
 

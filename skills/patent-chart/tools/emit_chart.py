@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from chart_refs import FeatureIndex, feature_key
 from highlights import (
     clip_needles,
     clip_quote,
@@ -174,7 +175,7 @@ def _list_str(value: Any) -> list[str]:
     return out
 
 
-def _normalize_rejections(raw: dict[str, Any]) -> list[dict[str, Any]]:
+def _normalize_rejections(raw: dict[str, Any], index: FeatureIndex) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     for item in raw.get("rejections") or []:
         if not isinstance(item, dict):
@@ -185,7 +186,7 @@ def _normalize_rejections(raw: dict[str, Any]) -> list[dict[str, Any]]:
                 "item": str(item.get("item") or item.get("notice_item") or "").strip(),
                 "statute": str(item.get("statute") or "").strip(),
                 "examiner_view": tidy_cjk_wrap(str(item.get("examiner_view") or item.get("view") or "")),
-                "feature_ids": _list_str(item.get("feature_ids")),
+                **index.rejection(item),
                 "column_ids": _list_str(item.get("column_ids")),
             }
         )
@@ -334,17 +335,12 @@ def _prepare_chart(raw: dict[str, Any], session: Path | None) -> tuple[dict[str,
     if scene not in SCENES:
         scene = "patentability"
     default_kind = SCENE_KIND.get(scene, "patent")
-    features = []
-    for item in raw.get("features") or []:
-        if not isinstance(item, dict):
-            continue
-        features.append(
-            {
-                "feature_id": str(item.get("feature_id") or "").strip(),
-                "claim_no": item.get("claim_no"),
-                "text": tidy_cjk_wrap(str(item.get("text") or "").strip()),
-            }
-        )
+    intake = _intake_of(session)
+    index = FeatureIndex(raw, intake)
+    features = [
+        {**identity, "text": tidy_cjk_wrap(str(item.get("text") or "").strip())}
+        for identity, item in zip(index.rows.values(), raw.get("features") or [])
+    ]
     columns = []
     for item in raw.get("columns") or []:
         if not isinstance(item, dict):
@@ -358,24 +354,33 @@ def _prepare_chart(raw: dict[str, Any], session: Path | None) -> tuple[dict[str,
                 "source_url": str(item.get("source_url") or item.get("url") or "").strip(),
                 "kind": kind if kind in ("patent", "product", "standard") else default_kind,
                 "path": str(item.get("path") or "").strip(),
+                **({"covers_feature": None} if item.get("covers_feature", False) is None else {}),
             }
         )
     sources = _reader_sources(columns, session)
     by_id = {col["id"]: col for col in columns}
-    items = [item for item in raw.get("cells") or [] if isinstance(item, dict)]
-    present = {
-        (str(item.get("feature_id") or "").strip(), str(item.get("column_id") or "").strip())
-        for item in items
-    }
-    for feat in features:
+    if len(by_id) != len(columns) or any("|" in cid for cid in by_id):
+        raise ValueError("重复列或列号包含分隔符 |")
+    items = []
+    present = set()
+    for item in raw.get("cells") or []:
+        if not isinstance(item, dict):
+            continue
+        identity = index.resolve(item)
+        key = (feature_key(identity), str(item.get("column_id") or "").strip())
+        if key in present:
+            raise ValueError(f"重复对照格：{key}")
+        present.add(key)
+        items.append((identity, item))
+    for fid, identity in index.rows.items():
         for col in columns:
-            if (feat["feature_id"], col["id"]) not in present:
-                items.append({
-                    "feature_id": feat["feature_id"], "column_id": col["id"],
+            if (fid, col["id"]) not in present:
+                items.append((identity, {
+                    "column_id": col["id"],
                     "verification": "未核", "review_reason": "缺格，尚未核对",
-                })
+                }))
     cells = []
-    for item in items:
+    for identity, item in items:
         cid = str(item.get("column_id") or "").strip()
         para = str(item.get("desc_para") or "").strip()
         analysis = format_analysis(item["analysis"]) if isinstance(item.get("analysis"), str) else ""
@@ -383,7 +388,7 @@ def _prepare_chart(raw: dict[str, Any], session: Path | None) -> tuple[dict[str,
         if analysis == "对应：对照材料未见该限定。\n差别：该特征未记载。\n依据：已核对照原文。":
             analysis = ""
         cell = {
-            "feature_id": str(item.get("feature_id") or "").strip(),
+            **identity,
             "column_id": cid,
             "strength": str(item.get("strength") or "").strip(),
             "verification": str(item.get("verification") or "").strip(),
@@ -397,20 +402,36 @@ def _prepare_chart(raw: dict[str, Any], session: Path | None) -> tuple[dict[str,
             "cite": tidy_cjk_wrap(item["cite"].strip()) if isinstance(item.get("cite"), str) else "",
             "highlights": normalize_highlights(item.get("highlights")),
         }
+        if item.get("covers_feature", False) is None or by_id.get(cid, {}).get("covers_feature", False) is None:
+            cell.update(covers_feature=None, analysis="", review_reason="仅检索候选，须回原件核对")
+            if cell["verification"] != "未取得":
+                cell["verification"] = "未核"
+        elif identity.get("qualified_id") and index.scope[2].lower() in ("unknown", "unspecified", "待核", "未知"):
+            cell.update(verification="未核", review_reason="左列特征版本待核")
         _assess_cell(cell, by_id.get(cid), sources.get(cid, (None, {}))[1], scene)
         cells.append(cell)
     left = raw.get("left") if isinstance(raw.get("left"), dict) else {}
+    binding = {}
+    if index.scope:
+        binding.update(zip(("case_id", "doc_id", "version"), index.scope))
+        for obj in (raw, left, intake, intake.get("left") or {}):
+            for field in ("claims_sha256", "stage"):
+                if field in obj:
+                    if binding.setdefault(field, obj[field]) != obj[field]:
+                        raise ValueError(f"左侧权要 {field} 冲突")
     chart = {
         "scene": scene,
+        **binding,
         "left": {
             "pub_number": str(left.get("pub_number") or "").strip(),
             "features_path": str(left.get("features_path") or "").strip(),
             "title": str(left.get("title") or "").strip(),
+            **{key: left[key] for key in ("case_id", "doc_id", "version", "claims_sha256", "stage") if key in left},
         },
         "features": features,
         "columns": columns,
         "cells": cells,
-        "rejections": _normalize_rejections(raw),
+        "rejections": _normalize_rejections(raw, index),
         "highlights": normalize_highlights(raw.get("highlights")),
         "claim_tree": _normalize_claim_tree(raw, features),
         "disclaimer": DISCLAIMER,
@@ -421,7 +442,7 @@ def _prepare_chart(raw: dict[str, Any], session: Path | None) -> tuple[dict[str,
 def _cell_map(chart: dict[str, Any]) -> dict[tuple[str, str], dict]:
     out: dict[tuple[str, str], dict] = {}
     for cell in chart.get("cells") or []:
-        out[(cell["feature_id"], cell["column_id"])] = cell
+        out[(feature_key(cell), cell["column_id"])] = cell
     return out
 
 
@@ -484,7 +505,7 @@ def _pending(chart: dict[str, Any]) -> list[str]:
     cmap = _cell_map(chart)
     pending: list[str] = []
     for feat in chart.get("features") or []:
-        fid = feat["feature_id"]
+        fid = feature_key(feat)
         for col in chart.get("columns") or []:
             cell = cmap.get((fid, col["id"]))
             if cell is None or cell.get("review_required"):
@@ -530,7 +551,7 @@ def render_chart_md(chart: dict[str, Any]) -> str:
     lines.append("| " + " | ".join(head) + " |")
     lines.append("| " + " | ".join(["---"] * len(head)) + " |")
     for feat in chart.get("features") or []:
-        fid = feat["feature_id"]
+        fid = feature_key(feat)
         bits = [fid, _md_cell(feat.get("text") or "")]
         for col in cols:
             cell = cmap.get((fid, col["id"])) or {}
@@ -643,11 +664,11 @@ def chart_warnings(chart: dict[str, Any]) -> list[str]:
     notes: list[str] = []
     if not chart.get("columns"):
         notes.append("NO_COLUMNS:缺少对照对象，待核")
-    unverified = [f"{c['feature_id']}/{c['column_id']}" for c in chart.get("cells") or [] if c["strength"] == "待核"]
+    unverified = [f"{feature_key(c)}/{c['column_id']}" for c in chart.get("cells") or [] if c["strength"] == "待核"]
     if unverified:
         notes.append("UNVERIFIED:" + ",".join(unverified[:12]) + ("…" if len(unverified) > 12 else ""))
     empty = [
-        f"{cell.get('feature_id')}/{cell.get('column_id')}"
+        f"{feature_key(cell)}/{cell.get('column_id')}"
         for cell in chart.get("cells") or []
         if cell.get("strength") in ("强", "中", "弱") and not str(cell.get("analysis") or "").strip()
     ]
@@ -781,18 +802,18 @@ def build_view_data(
     left_title = left.get("title") or _title_from_claims(_reader_dir(left.get("features_path") or "", root))
     if not left_title:
         left_title = "未公开方案" if not left_pub else ""
-    feat_by_id = {f["feature_id"]: f for f in chart.get("features") or []}
+    feat_by_id = {feature_key(f): f for f in chart.get("features") or []}
     cells: dict[str, dict] = {}
     cited: dict[str, set[str]] = {}
     cells_by_col: dict[str, list[dict]] = {}
     for cell in chart.get("cells") or []:
-        feat = feat_by_id.get(cell["feature_id"]) or {}
+        feat = feat_by_id.get(feature_key(cell)) or {}
         quote = cell.get("quote") or ""
         clip = clip_quote(quote, _clip_needles_for(chart, feat, cell)) if quote else ""
         paras = _paragraph_numbers(cell) if cell["column_id"] in readers else []
         cited.setdefault(cell["column_id"], set()).update(paras)
         cells_by_col.setdefault(cell["column_id"], []).append(cell)
-        cells[f"{cell['feature_id']}|{cell['column_id']}"] = {
+        cells[f"{feature_key(cell)}|{cell['column_id']}"] = {
             "s": cell["strength"],
             "verification": cell["verification"],
             "review_reason": cell["review_reason"],
@@ -834,7 +855,8 @@ def build_view_data(
             sources[col["id"]] = src
 
     features = [
-        {"id": f["feature_id"], "claim": int(f.get("claim_no") or 0), "text": f.get("text") or ""}
+        {"id": feature_key(f), "claim": int(f.get("claim_no") or 0), "text": f.get("text") or "",
+         "feature_id": f["feature_id"], "qualified_id": f.get("qualified_id")}
         for f in chart.get("features") or []
     ]
     tree = chart.get("claim_tree") or {}
@@ -917,7 +939,7 @@ def noscript_html(data: dict) -> str:
                     f'<td>{strength_label(c.get("s"))} · {esc(c.get("verification", "未核"))} '
                     f'{esc(c.get("review_reason", ""))} {esc(c.get("cite", ""))}</td>'
                 )
-            rows.append(f"<tr><td>{fid}</td><td>{esc(feats[fid]['text'])}</td>{''.join(tds)}</tr>")
+            rows.append(f"<tr><td>{esc(fid)}</td><td>{esc(feats[fid]['text'])}</td>{''.join(tds)}</tr>")
     head = "".join(f"<th>{esc(d['id'])} {esc(d['pub'])}</th>" for d in docs)
     missing = "" if docs else "<p>缺少对照对象，待核。</p>"
     return (
@@ -959,6 +981,8 @@ def write_chart_bundle(
         folder.mkdir(parents=True, exist_ok=True)
     stamp = _file_stamp(folder, stamp)
     chart, readers = _prepare_chart(raw, folder)
+    if chart.get("doc_id") == "claims" and case_id != "chart" and chart["case_id"] != case_id:
+        raise ValueError("case_id 与本案权利要求 qualified_id 冲突")
     json_path = folder / "chart.json"
     json_path.write_text(json.dumps(chart, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     view = build_view_data(
@@ -995,6 +1019,10 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     try:
         raw = _load(Path(args.json))
+        if args.into:
+            dest = Path(args.into) / "chart.json"
+            if dest.exists() and dest.samefile(args.json):
+                raise ValueError("请另选会话目录，不得覆盖输入原件")
         repo = repo_meta(args.offline)
         paths = write_chart_bundle(
             raw,

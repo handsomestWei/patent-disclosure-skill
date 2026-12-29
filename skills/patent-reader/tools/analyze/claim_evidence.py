@@ -10,13 +10,29 @@ except ImportError:
     from ..shared.common import before_description_heading
 
 
-_PUB = re.compile(r"[A-Z]{2}D?\d[\d-]*([A-Z]\d?)")
+_PUB = re.compile(r"[A-Z]{2}D?[0-9]{6,13}([A-Z][0-9]?)")
 _CJK = r"\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff"
 _WORD = r"[A-Za-z0-9_]"
 
 
 def _compact(value: Any) -> str:
     return re.sub(r"\s+", "", str(value or "")).upper()
+
+
+def publication_version(meta: dict) -> str:
+    """原始公布文本无另列修订号时，完整公开号的种类码就是文本版本。"""
+    match = _PUB.fullmatch(_compact(meta.get("pub_number")))
+    if "version" not in meta:
+        return match[1] if match else ""
+    value = meta["version"]
+    if not isinstance(value, str):
+        return ""
+    value = value.strip()
+    if not re.fullmatch(r"\w[\w.-]*", value) or value.lower() in {
+        "unspecified", "unknown", "none", "null", "na", "未指定", "未知", "不明", "待定", "待核",
+    }:
+        return ""
+    return value.upper() if re.fullmatch(r"[ABCUYS]\d?", value, re.I) else value
 
 
 def _text(value: Any) -> str:
@@ -51,7 +67,7 @@ class ClaimEvidence:
         self.claims: dict[int, dict[str, str]] = {}
         self.bound: set[tuple[int, str]] = set()
         self.pub = _compact(features.get("pub_number"))
-        self.version = _compact(features.get("version"))
+        self.version = publication_version(features)
         self._seen_pub = self.pub
         self._seen_version = self.version
         self._bind(features, "features")
@@ -64,7 +80,7 @@ class ClaimEvidence:
             raise ValueError("synthesis_bundle.manifest 应为 JSON 对象")
         raw_bound = self._bind(manifest, "manifest")
         bundle_bound = self._bind(bundle_meta, "bundle.manifest")
-        if bundle.get("pub_number") or bundle.get("version"):
+        if any(key in bundle for key in ("pub_number", "version", "kind_code")):
             bundle_bound = self._bind(bundle, "bundle")
         desc = description_paragraphs or {}
         self.desc_bound = self._bind(desc, "description_paragraphs")
@@ -99,7 +115,9 @@ class ClaimEvidence:
     def _bind(self, meta: dict, label: str) -> bool:
         """不从其他文件猜测缺失的种类码；CN…A 与 CN…B、US…B1 与 B2 不可通用。"""
         pub = _compact(meta.get("pub_number"))
-        version = _compact(meta.get("version"))
+        version = publication_version(meta)
+        if "version" in meta and not version:
+            self.issues.append(f"invalid_version:{label}")
         if pub and self._seen_pub and pub != self._seen_pub:
             self.issues.append(f"pub_number_mismatch:{label}:{pub}!={self._seen_pub}")
         self._seen_pub = self._seen_pub or pub
@@ -113,7 +131,7 @@ class ClaimEvidence:
                 self.issues.append(f"version_mismatch:{label}:{kind}!={match[1]}")
             if re.fullmatch(r"[ABCUYS]\d?", version) and version != match[1]:
                 self.issues.append(f"version_mismatch:{label}:{version}!={match[1]}")
-        return bool(match and pub == self.pub and (version or match[1]) == (self.version or match[1]))
+        return bool(match and pub == self.pub and version and version == self.version)
 
     def _add(self, row: dict, bound: bool, source: str) -> None:
         section = re.fullmatch(r"claim_(\d+)", str(row.get("section_id", "")))
@@ -124,7 +142,7 @@ class ClaimEvidence:
         if row.get("section_id") and (not section or int(section[1]) != n):
             self.issues.append(f"claim_number_conflict:{source}:{number}:{row['section_id']}")
             return
-        if row.get("pub_number") or row.get("version") or row.get("kind_code"):
+        if any(key in row for key in ("pub_number", "version", "kind_code")):
             bound = self._bind(row, f"{source}.claim_{n}")
         # claim_tree.nodes[].text_preview 只有前 200 字，既不能证实也不能排除。
         texts = self.claims.setdefault(n, {})

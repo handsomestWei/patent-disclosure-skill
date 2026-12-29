@@ -15,6 +15,8 @@
 
 按 `references/schemas/application_plan.schema.yaml` 的示例，将每条权项实际限定按序填入 `claim_tree` 的 `features`，包括技术性前序、独权及从属新增限定。组合和从属引用另填 `combination`，不得把两个分别出现的条件拼成已披露的联合触发。来源 ID、状态、摘录和推导理由只进内部计划。
 
+有 `prior_art.trace`、案卷交接或后续对照与答复需要时，按 [证据索引](../references/evidence.md#申请稿的证据索引) 登记 `case_id`、`claim_version` 和特征的 `upstream`。按来源原文建立关联，不按相同 F 号合并。
+
 ```bash
 python skills/patent-application/tools/audit_claims.py <产出>/权利要求书.md
 python skills/patent-application/tools/check_claim_support.py --dir <产出> --write-review

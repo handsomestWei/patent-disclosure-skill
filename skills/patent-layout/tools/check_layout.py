@@ -55,8 +55,8 @@ def main(argv: list[str] | None = None) -> int:
         if path:
             got, docs[label] = _run(label, path, fn)
             code = max(code, got)
-    # 两份以上一起给时，再查它们之间对不对得上（blocks 引用、处置与由谁挡、节点与矩阵格）。
-    if code == 0 and len(docs) >= 2:
+    # 本轮立项必须有矩阵；不可只凭 family 自报 sparse 通过。
+    if code == 0 and "family" in docs:
         err = validate_links(docs.get("family") or {}, docs.get("around") or {}, docs.get("matrix") or {})
         if err:
             print("LAYOUT_ERROR:links: " + "; ".join(err))

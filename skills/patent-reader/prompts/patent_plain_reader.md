@@ -242,6 +242,7 @@ python skills/patent-reader/tools/analyze/validate_claim_tree.py \
 ```json
 {
   "pub_number": "CN219812345U",
+  "version": "U",
   "source": "agent",
   "features": [
     {
@@ -274,6 +275,10 @@ python skills/patent-reader/tools/analyze/validate_claim_features.py \
 - `failed`：公开号或版本冲突、错权、短语不符、引用段号不存在等。回到原件核实并修正后重跑；禁止强行改公开号、删段号来让检查通过。
 - `unverified`：缺原文或不能确认归属。逐行标出「权项原文未核」或「段号未核」，交接时说明缺什么；不得当作已核。旧清单仍可做结构检查。
 - `verified`：只确认对应权项有该短语，且所引段号在本件 `description_paragraphs.json` 中有正文。`desc_paras=not_cited` 表示未引段落；`present` **不等于语义支持**，仍须逐段阅读，确认与特征的具体关系。
+
+原始公布文本未另列修订号时，解读包以完整公开号自带的种类码为文本版本（如 `U`、`B2`），不从路径、时间或其他文献补全。另有修订号时，清单、来源清单、使用的全文与所引段落须同版；`unknown`、`unspecified` 等不是版本。已有 `qualified_id` 须与版本、权号和特征编号一致，不要自行改写已绑定的引用。
+
+`--write` 在无硬错误时把版本和本次 `verification` 写回清单。入库时再取原文复核，笔记记录 `version`、`claim_features_verification`，同目录保存本次清单；自定义修订本按版本分目录。不要手填 `verified`，不要拿历史报告、单行通过或 `plain` 意译当核验结果。地图只消费整份已核的权项原文。
 
 ### 第 1.65 步：`tech_effect.json`（Agent 主路径 · 技术功效矩阵）
 

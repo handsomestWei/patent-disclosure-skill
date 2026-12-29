@@ -37,7 +37,7 @@ python skills/patent-docket/tools/init_docket.py --case-id "{slug}" --mode from_
 python skills/patent-docket/tools/init_docket.py --case-id "{slug}" --mode from_application --application-dir "outputs/patent-application/…" --disclosure-dir "outputs/…"
 ```
 
-成功：stderr/stdout 有 `DOCKET_DIR:` 与 `DOCKET_YAML:`。然后 **`Read` `docket.yaml`**，再进入：
+成功：stderr/stdout 有 `DOCKET_DIR:` 与 `DOCKET_YAML:`。然后 **`Read` `docket.yaml`**。已有可定位技术材料时，按 `references/material_tracking.md` 声明并运行 `track_changes.py --yaml …` 建基线，依赖随产物补齐；缺材料不能假设已核验。再进入：
 
 - `from_zero` → `prompts/bootstrap.md`
 - `from_disclosure` → 把 phase 视为将 `bootstrap_application`，读 `prompts/dispatch_application.md`（仍先过 bootstrap 里「缺申请」一节）

@@ -28,7 +28,7 @@ DISP_ZH = {"dependent": "放核心从属", "satellite": "单独立项", "drop": 
 COMMERCIAL = ("yes", "no", "unknown")
 COMMERCIAL_ZH = {"yes": "会", "no": "不会", "unknown": "未知"}
 DENSITY = ("dense", "sparse", "unchecked")
-DENSITY_ZH = {"dense": "公开方案已较多", "sparse": "仍有落点空间", "unchecked": "尚未检索"}
+DENSITY_ZH = {"dense": "复核范围内方案较多", "sparse": "复核范围内有差异", "unchecked": "未查或关联待核"}
 SOURCE_KINDS = ("disclosure", "draft", "application", "patent")
 MAX_CORE_NOW = 2
 MAX_SAT_NOW = 3
@@ -198,17 +198,52 @@ def normalize_routes(
     return routes
 
 
+def verified_relations(cell: dict, originals: list) -> list[dict]:
+    """只认同一公开号同一权项或段落的关联摘录。语义由复核者确认，不从共现推断。"""
+    refs = cell.get("relations")
+    pubs = cell.get("pubs")
+    hits = cell.get("hits")
+    if (cell.get("scope") != "reviewed" or type(hits) is not int or hits < 1
+            or not isinstance(refs, list) or not isinstance(pubs, list)
+            or not isinstance(originals, list) or not 1 <= len(pubs) <= min(3, hits)
+            or not all(isinstance(cell.get(k), str) and cell[k].strip() for k in ("query", "note"))):
+        return []
+    checked = {}
+    for ref in refs:
+        fields = ("pub_number", "locator", "quote", "mean_phrase", "effect_phrase")
+        if not isinstance(ref, dict) or not all(isinstance(ref.get(k), str) and ref[k].strip() for k in fields):
+            return []
+        pub, _, quote, mean, effect = (ref[k].strip() for k in fields)
+        if (ref.get("verified") is not True or ref.get("related") is not True
+                or ref.get("mean") != cell.get("mean") or ref.get("effect") != cell.get("effect")
+                or pub not in pubs or ref.get("section") not in ("claim", "description")
+                or mean not in quote or effect not in quote or mean in effect or effect in mean):
+            return []
+        texts = {src["text"] for src in originals if isinstance(src, dict) and isinstance(src.get("text"), str)
+                 and all(src.get(k) == ref[k] for k in ("pub_number", "section", "locator"))}
+        if len(texts) != 1 or quote not in texts.pop():
+            return []
+        checked.setdefault(pub, ref)
+    return list(checked.values())
+
+
 def normalize_matrix(matrix: dict[str, Any] | None, nodes: list[dict] | None = None) -> dict[str, Any]:
     """矩阵 → 「手段|功效」键的格子表；给了节点表就把格子挂回节点。"""
     node_by_id = {n["id"]: n for n in nodes or []}
     cells: dict[str, dict] = {}
-    for c in (matrix or {}).get("cells") or []:
+    matrix = matrix or {}
+    for c in matrix.get("cells") or []:
         if not isinstance(c, dict):
             continue
         key = f"{_text(c.get('mean'))}|{_text(c.get('effect'))}"
         node_id = _text(c.get("node_id"))
+        refs = verified_relations(c, matrix.get("originals") or [])
+        density = _text(c.get("density"))
         cells[key] = {
-            "density": _text(c.get("density")) or "unchecked",
+            "density": density if refs and density in DENSITY else "unchecked",
+            "scope": _text(c.get("scope")),
+            "relations": refs,
+            "support_count": len(refs),
             "node": node_id,
             "query": _text(c.get("query")),
             "hits": c.get("hits"),
@@ -252,10 +287,10 @@ def routes_of(nodes: list[dict], deps: list[dict], routes: list[dict], node_id: 
 
 
 def effective_density(densities: list[str]) -> str:
-    """一个节点落在几格时的综合密度：有一格挤就算挤，全没查才算没查。"""
+    """本轮要求所有关联格均已核为 sparse。"""
     if "dense" in densities:
         return "dense"
-    if densities and all(d == "unchecked" for d in densities):
+    if not densities or "unchecked" in densities:
         return "unchecked"
     return "sparse"
 
@@ -282,12 +317,26 @@ def build_model(bundle: dict[str, dict[str, Any]]) -> dict[str, Any]:
     features = features_of(around)
     nodes, deps = node_graph(family, features)
     routes = normalize_routes(around, nodes, deps, features)
+    qids = {_text(f.get("id")): _text(f["qualified_id"]) for f in around.get("features") or []
+            if isinstance(f, dict) and f.get("qualified_id")}
+    for n in nodes:
+        for f in n["independent"]:
+            if f["id"] in qids:
+                f["qualified_id"] = qids[f["id"]]
+    for r in routes:
+        if r["feature"] in qids:
+            r["qualified_id"] = qids[r["feature"]]
+    matrix = normalize_matrix(bundle.get("matrix"), nodes)
+    errors = _matrix_errors(nodes, matrix)
+    if errors:
+        raise ValueError("; ".join(errors))
     return {
         "features": features,
+        "qualified_ids": qids,
         "nodes": nodes,
         "deps": deps,
         "routes": routes,
-        "matrix": normalize_matrix(bundle.get("matrix"), nodes),
+        "matrix": matrix,
         "coverage": coverage(routes),
     }
 
@@ -295,8 +344,7 @@ def build_model(bundle: dict[str, dict[str, Any]]) -> dict[str, Any]:
 def validate_links(family: dict[str, Any], around: dict[str, Any], matrix: dict[str, Any]) -> list[str]:
     """跨文件一致性：blocks / skeleton 的引用、处置与由谁挡是否对得上、节点与矩阵格是否一致。
 
-    缺哪份文件就跳过涉及它的检查，所以只校验 family 时也能跑：
-    没给突围稿就不核对 blocks 指向哪条路线，但节点与矩阵格照查。
+    没给突围稿就不核对 blocks 指向哪条路线。本轮新写节点不能省略矩阵。
     """
     errors: list[str] = []
     around = around or {}
@@ -309,7 +357,6 @@ def validate_links(family: dict[str, Any], around: dict[str, Any], matrix: dict[
         routes = normalize_routes(around, nodes, deps, features) if route_ids else []
     except ValueError as exc:
         return [str(exc)]
-    node_by_id = {n["id"]: n for n in nodes}
     if route_ids:
         for n in nodes:
             for fid in n["independent"]:
@@ -332,27 +379,27 @@ def validate_links(family: dict[str, Any], around: dict[str, Any], matrix: dict[
                 errors.append(f"{r['id']} 处置为放核心从属，但核心与从属的 blocks 都没指向它")
             if disp == "drop" and who:
                 errors.append(f"{r['id']} 处置为不堵，却被 {'、'.join(i for _, i in who)} 的 blocks 指向")
-    if matrix:
-        cells_by_node: dict[str, list[str]] = {}
-        for key, c in normalize_matrix(matrix, nodes)["cells"].items():
-            if c["node"]:
-                cells_by_node.setdefault(c["node"], []).append(c["density"])
-                if c["node"] not in node_by_id:
-                    errors.append(f"矩阵格 {key.replace('|', '×')} 的 node_id 未知: {c['node']}")
-        for n in nodes:
-            dens = cells_by_node.get(n["id"], [])
-            declared = n["density"]
-            if dens:
-                eff = effective_density(dens)
-                if declared != eff:
-                    errors.append(
-                        f"{n['id']} matrix_density 写「{declared or '空'}」，但所在矩阵格是「{DENSITY_ZH[eff]}」（{eff}）"
-                    )
-            elif declared not in ("unchecked", ""):
-                errors.append(f"{n['id']} 不在任何矩阵格，matrix_density 须写 unchecked")
-            if "dense" in dens and n["batch"] == "now" and not n["existing"]:
-                errors.append(f"{n['id']} 所在矩阵格公开方案已较多（dense），不得列为本轮")
+    if family:
+        errors += _matrix_errors(nodes, normalize_matrix(matrix, nodes))
     return list(dict.fromkeys(errors))
+
+
+def _matrix_errors(nodes: list[dict], matrix: dict) -> list[str]:
+    errors = []
+    known = {n["id"] for n in nodes}
+    for key, c in matrix["cells"].items():
+        if c["node"] and c["node"] not in known:
+            errors.append(f"矩阵格 {key.replace('|', '×')} 的 node_id 未知: {c['node']}")
+    for n in nodes:
+        dens = [matrix["cells"][key]["density"] for key in n["cells"]]
+        eff = effective_density(dens)
+        if dens and n["density"] != eff:
+            errors.append(f"{n['id']} matrix_density 须与所在矩阵格一致：{DENSITY_ZH[eff]}（{eff}）")
+        elif not dens and n["density"] not in ("unchecked", ""):
+            errors.append(f"{n['id']} 不在任何矩阵格，matrix_density 须写 unchecked")
+        if n["batch"] == "now" and not n["existing"] and eff != "sparse":
+            errors.append(f"{n['id']} 未全部核为 sparse（{eff}），不得列为本轮")
+    return errors
 
 
 def link_warnings(family: dict[str, Any]) -> list[str]:
@@ -364,8 +411,6 @@ def link_warnings(family: dict[str, Any]) -> list[str]:
         nid = _text(raw.get("id"))
         if _role(raw) != "satellite" or _flag(raw.get("existing")):
             continue
-        if _text(raw.get("batch")) == "now" and _text(raw.get("matrix_density")) == "unchecked":
-            out.append(f"{nid} 列为本轮，但所在矩阵格尚未检索；先补检索，或改为下轮并写触发条件")
         if _text(raw.get("n_class")) == "alternative" and not _ids(raw.get("blocks")):
             out.append(f"{nid} 是替代实现外围，却没有挡任何绕行路线（blocks 为空）")
     return out

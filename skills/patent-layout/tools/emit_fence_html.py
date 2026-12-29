@@ -63,7 +63,7 @@ SOURCE_ZH = {
     "application": "核心申请文件",
     "patent": "核心专利解读",
 }
-DENSITY_SHORT = {"dense": "已较多", "sparse": "有落点", "unchecked": "未检索"}
+DENSITY_SHORT = {"dense": "已较多", "sparse": "有差异", "unchecked": "待核"}
 STATUS_TAG = {
     "blocked": "已挡",
     "planned": "下轮挡",
@@ -229,7 +229,8 @@ def build_view_data(
             "disclaimer": DISCLAIMER,
             "repo": repo or _empty_repo(),
         },
-        "features": [{"id": k, "text": v} for k, v in model["features"].items()],
+        "features": [{"id": k, "text": v, "qualified_id": model["qualified_ids"].get(k)}
+                     for k, v in model["features"].items()],
         "nodes": nodes,
         "deps": model["deps"],
         "routes": model["routes"],

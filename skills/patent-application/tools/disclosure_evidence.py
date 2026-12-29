@@ -33,7 +33,9 @@ def prior_art(disclosure: Path) -> dict[str, Any]:
     if not note.is_file():
         return _unavailable("缺同版查新定位稿，不认定 D1")
     try:
-        text = note.read_text(encoding="utf-8-sig")
+        raw = note.read_bytes()
+        # 摘要按原始字节，围栏解析与 read_text 的通用换行行为一致。
+        text = raw.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
         blocks = re.findall(r"^```prior-art[ \t]*\n(.*?)^```[ \t]*$", text, re.M | re.S)
         if len(blocks) != 1:
             return _unavailable("无唯一 prior-art 交接块，旧稿须人工回核", note.name)
@@ -42,7 +44,12 @@ def prior_art(disclosure: Path) -> dict[str, Any]:
         return _unavailable("定位稿或 prior-art JSON 无法读取", note.name)
     if not isinstance(data, dict) or data.get("disclosure") != disclosure.stem:
         return _unavailable("查新与交底版本不匹配", note.name)
-    return assess_prior_art(data, note.name)
+    result = assess_prior_art(data, note.name)
+    # 变更追踪只记录本次读到的材料，不参与 D1 或查新范围的判定。
+    if "trace" in data:
+        result["trace"] = data["trace"]
+        result["note_sha256"] = hashlib.sha256(raw).hexdigest()
+    return result
 
 
 def _unavailable(reason: str, source_note: str | None = None) -> dict[str, Any]:

@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from chart_refs import feature_key
+
 # 图例/对应片段：bg 给 HTML 底纹，fg 给下划线
 PALETTE: list[dict[str, str]] = [
     {"id": "H1", "bg": "BFDBFE", "fg": "2563EB", "name": "蓝"},
@@ -176,10 +178,10 @@ def ensure_highlights(chart: dict[str, Any]) -> dict[str, Any]:
     merged: list[dict[str, str]] = []
     cmap = {}
     for cell in chart.get("cells") or []:
-        cmap[(cell.get("feature_id"), cell.get("column_id"))] = cell
+        cmap[(feature_key(cell), cell.get("column_id"))] = cell
     for feat in chart.get("features") or []:
         for col in chart.get("columns") or []:
-            cell = cmap.get((feat.get("feature_id"), col.get("id"))) or {}
+            cell = cmap.get((feature_key(feat), col.get("id"))) or {}
             quote = str(cell.get("quote") or "")
             extra = infer_highlights(str(feat.get("text") or ""), quote, start_index=len(merged))
             for item in extra:

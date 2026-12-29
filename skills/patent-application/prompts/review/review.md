@@ -37,6 +37,8 @@ python skills/patent-application/tools/check_review.py --dir outputs/patent-appl
 python skills/patent-application/tools/emit_review.py --dir outputs/patent-application/review/{案件标识}_{时间戳} --issues outputs/patent-application/review/{案件标识}_{时间戳}/issues.json --draft <来稿文件名>
 ```
 
+独立审阅本包同版 `权利要求书.md` 且用户提供[证据索引](../../references/evidence.md#申请稿的证据索引)时，先按原件复核索引。问题的 `features` 使用完整 `qualified_id`，没有关联的留空。上述命令追加 `--evidence <claim_evidence.json> --case-id <案号> --version <权要版本>`。只记录定位，不继承已核状态；冲突时先核版本，不强配特征。外来稿不要求索引。
+
 默认写出 `审稿意见.md`、`review.json`，并附 `审稿核对-*.html`。只需重出页面时，从同轮 `review.json` 和 `draft.md` 生成：
 
 ```bash

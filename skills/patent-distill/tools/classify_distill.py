@@ -91,7 +91,7 @@ def main(argv: list[str] | None = None) -> int:
         path = Path(raw)
         try:
             if not path.is_file():
-                print(f"DISTILL_ERROR: 文件不存在: {raw}", file=sys.stderr)
+                print(f"DISTILL_ERROR: 文件不存在: {shown_path(raw)}", file=sys.stderr)
                 return 2
             files.append(classify_file(path))
             spellings.append(raw)

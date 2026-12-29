@@ -8,13 +8,17 @@ function renderFeatures() {
     const cid = p.claim_feature_cluster || "cf-0";
     (clusters[cid] ||= []).push(p);
   });
+  const row = (p) => `<button type="button" class="lnk" data-note="${esc(p.note_path)}">${esc(p.pub)} · ${esc(p.version || "版本未明")} · ${esc(p.title || "")}</button>`;
   const cards = Object.keys(clusters).sort().map((cid) => {
-    const rows = clusters[cid].map((p) => `<button type="button" class="lnk" data-pub="${esc(p.pub)}">${esc(p.pub)} · ${esc(p.title || "")}</button>`).join("");
+    const rows = clusters[cid].map(row).join("");
     return `<div class="card"><div class="card-h">特征簇 ${esc(cid)}<span class="r">${clusters[cid].length} 篇</span></div><div class="krows">${rows}</div></div>`;
   }).join("");
-  const miss = missing.map((p) => `<button type="button" class="lnk" data-pub="${esc(p.pub)}">${esc(p.pub)} · ${esc(p.title || "")}</button>`).join("") || "<p>没有缺特征清单的已读文献。</p>";
-  $("#view").innerHTML = `<div class="features-view"><p class="meta">已关联权要特征 ${featured.length} 篇，缺失 ${missing.length} 篇。缺失者不进入特征相似度。</p>${cards || "<div class='empty'><b>还没有 claim_features.json</b>先在解读或对照表流程里写出特征清单，并放到对应公开号目录。</div>"}<div class="card"><div class="card-h">未关联权要特征<span class="r">${missing.length} 篇</span></div><div class="krows">${miss}</div></div></div>`;
-  $("#view").querySelectorAll("[data-pub]").forEach((el) => {
-    el.addEventListener("click", () => openPatent(el.getAttribute("data-pub")));
+  const miss = missing.map(row).join("") || "<p>已读文献均已关联。</p>";
+  $("#view").innerHTML = `<div class="features-view"><p class="meta">已关联权要特征 ${featured.length} 篇，未关联 ${missing.length} 篇。仅对同号同版且已核验的权项原文聚类。</p>${cards || "<div class='empty'><b>暂无可用的已核特征</b>请用解读包核验权项并重新入库。</div>"}<div class="card"><div class="card-h">未关联权要特征<span class="r">${missing.length} 篇</span></div><div class="krows">${miss}</div></div></div>`;
+  $("#view").querySelectorAll("[data-note]").forEach((el) => {
+    el.addEventListener("click", () => {
+      const p = patents.find((item) => item.note_path === el.dataset.note);
+      if (p) select({ t: "patent", id: p.pub, note: p.note_path });
+    });
   });
 }

@@ -103,11 +103,16 @@ class ClaimFeaturesTests(unittest.TestCase):
     def test_cli_write(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "claim_features.json"
-            path.write_text(json.dumps(_sample(), ensure_ascii=False), encoding="utf-8")
+            raw = {**_sample(), "verified": True, "verification": "verified"}
+            raw["features"][0]["verification"] = "verified"
+            path.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
             self.assertEqual(validate_main(["-i", str(path), "--write"]), 0)
             data = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(data["features"][0]["desc_paras"], ["0021"])
             self.assertNotIn("checks", data)
+            self.assertNotIn("verified", data)
+            self.assertNotIn("verification", data["features"][0])
+            self.assertEqual(data["verification"], "unverified")
             report = json.loads(Path(str(path) + ".lint.json").read_text(encoding="utf-8"))
             self.assertEqual(report["verification"], "unverified")
 
@@ -133,6 +138,64 @@ class ClaimEvidenceTests(unittest.TestCase):
         self.assertEqual(report["checks"][0]["claim_text"], "verified")
         self.assertEqual(report["checks"][0]["desc_paras"], "present")
         self.assertEqual(report["data"]["features"][0]["desc_paras"], ["0021"])
+
+    def test_versioned_feature_handoff_preserves_valid_reference(self) -> None:
+        for meta in (self.raw, self.manifest, self.desc):
+            meta["version"] = "v2"
+        row = self.raw["features"][0]
+        row["qualified_id"] = "cooler:third_party:v2:C1:F1:P0021"
+        result = self.validate()
+        self.assertEqual(result["data"]["verification"], "verified")
+        self.assertEqual(result["data"]["features"][0]["qualified_id"], row["qualified_id"])
+        self.assertEqual(result["data"]["features"][1]["qualified_id"], f"{self.pub}:publication:v2:C1:F2")
+        with patch.dict(row, {"verified": False}):
+            self.assertEqual(self.validate()["data"]["verification"], "unverified")
+        for field, value in (("version", "v1"), ("pub_number", "CN111111111A"),
+                             ("qualified_id", "cooler:third_party:v1:C1:F1")):
+            with self.subTest(field=field):
+                with patch.dict(row, {field: value}):
+                    self.assertEqual(self.validate()["verification"], "failed")
+        for version in ("unspecified", "unknown", "", None, True, "v 2"):
+            for meta in (self.raw, self.manifest, self.desc):
+                meta["version"] = version
+            row.pop("qualified_id", None)
+            self.assertNotEqual(self.validate()["verification"], "verified")
+
+    def test_writer_rechecks_and_separates_versions(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            note = root / "note.md"
+            note.write_text("# 解读\n## 四、独立权利要求精读\n\n## 五、专利内术语表\n", encoding="utf-8")
+            manifest = root / "source_manifest.json"
+            status = root / "status.json"
+            sections = root / "raw_sections.jsonl"
+            sections.write_text(json.dumps({"kind": "claim", "number": 1, "text": self.claims[1]}), encoding="utf-8")
+            config = {"obsidian_vault": str(root / "vault"), "papers_dir": "Research/Patents", "glossary_dir": "Terms"}
+            argv = ["--content-file", str(note), "--manifest", str(manifest), "--workdir", str(root),
+                    "--no-copy-source-pdf", "--output", str(status)]
+            with patch.object(writer, "runtime_config", return_value=config), patch.object(
+                writer, "try_obsidian_cli_property", return_value=False,
+            ):
+                for version in ("U", "v2"):
+                    for name, data in (("source_manifest", self.manifest), ("description_paragraphs", self.desc),
+                                       ("claim_features", self.raw)):
+                        obj = {**data, "version": version} if version == "v2" else data
+                        (root / f"{name}.json").write_text(json.dumps(obj), encoding="utf-8")
+                    self.assertEqual(writer.main(argv), 0)
+                    dest = Path(json.loads(status.read_text(encoding="utf-8"))["written"])
+                    content = dest.read_text(encoding="utf-8")
+                    self.assertIn(f"version: {version}\n", content)
+                    self.assertIn("claim_features_verification: verified", content)
+                    side = dest.parent / "claim_features.json"
+                    exported = json.loads(side.read_text(encoding="utf-8"))
+                    self.assertEqual(exported["version"], version)
+                    self.assertEqual(exported["verification"], "verified")
+                    self.assertEqual(exported["features"][0]["qualified_id"], f"{self.pub}:publication:{version}:C1:F1")
+                self.assertEqual(len(list((root / "vault").rglob("claim_features.json"))), 2)
+                sections.unlink()
+                self.assertEqual(writer.main(argv), 0)
+                self.assertEqual(json.loads(side.read_text(encoding="utf-8"))["verification"], "unverified")
+                self.assertIn("claim_features_verification: unverified", dest.read_text(encoding="utf-8"))
 
     def test_wrong_claim_and_missing_claim(self) -> None:
         self.raw["features"][0]["text"] = "流道设有阀门"
@@ -254,6 +317,10 @@ class ClaimEvidenceTests(unittest.TestCase):
             self.assertEqual(validate_main(argv), 0)
             lint = root / "claim_features.json.lint.json"
             self.assertEqual(json.loads(lint.read_text(encoding="utf-8"))["verification"], "verified")
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(saved["verification"], "verified")
+            self.assertEqual(saved["version"], "U")
+            self.assertEqual(validate_claim_features_file(path, workdir=run)["verification"], "verified")
             self.raw["features"][0]["text"] = "其他权项特征"
             before = json.dumps(self.raw)
             path.write_text(before, encoding="utf-8")

@@ -12,6 +12,7 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 from stdio_utf8 import ensure_utf8_stdio
+from material_impact import unresolved
 from validate_docket import load_docket, validate_docket
 
 _TYPE = {
@@ -48,16 +49,49 @@ def _cell(value: Any) -> str:
     return text.replace("|", "\\|") if text else "—"
 
 
+def _impact_lines(data: dict[str, Any]) -> list[str]:
+    history = data.get("impact_history")
+    if not history:
+        return ["## 材料影响", "", "尚无材料快照，不能据此判断是否有变更。", ""]
+    latest = history[-1]
+    spec = latest["spec"]
+    lines = [
+        "## 材料影响", "",
+        f"记录 {len(history)} 次，最近一次：{_cell(latest['at'])}。完整摘要及历次复核依据见 `impact_history`。",
+        "",
+    ]
+    if unresolved(latest):
+        lines.extend(["**仍需复核，不可沿用下列结论。**", ""])
+    else:
+        lines.extend(["已声明范围内无待复核项；不代表技术核验通过。", ""])
+    for key, source in spec["materials"].items():
+        row = latest["observed"][key]
+        digest = row.get("value_sha256", row.get("sha256", ""))[:12]
+        problem = latest["unknown"].get(key)
+        lines.append(f"- {_cell(key)} · {_cell(source.get('version'))} · SHA-256 `{digest or '—'}`"
+                     + (f" · {_cell(problem)}" if problem else ""))
+    status = {"unknown": "依据不确定", "needs_review": "需复核", "unconfirmed": "基线待确认"}
+    for key, entry in latest["pending"].items():
+        causes = "、".join(_cell(dep) for dep in entry["causes"])
+        lines.append(f"- {status[entry['status']]}：{_cell(spec['records'][key]['kind'])} "
+                     f"`{_cell(key)}` ← {causes}")
+    return lines + [""]
+
+
 def render_tracker(data: dict[str, Any]) -> str:
     paths = data.get("paths") or {}
     issues = data.get("issues") or []
     rounds = data.get("rounds") or []
+    phase = str(data.get("phase"))
+    phase_label = _PHASE.get(phase, _cell(phase))
+    if phase == "terminal_complete" and data.get("impact_history") and unresolved(data["impact_history"][-1]):
+        phase_label = "历史终态（材料有待复核）"
     lines = [
         f"# 案卷 {data.get('case_id') or '—'}",
         "",
         f"- **专利类型**：{_TYPE.get(str(data.get('patent_type')), _cell(data.get('patent_type')))}",
         f"- **开写方式**：{_MODE.get(str(data.get('start_mode')), _cell(data.get('start_mode')))}",
-        f"- **阶段**：{_PHASE.get(str(data.get('phase')), _cell(data.get('phase')))}（`{data.get('phase')}`）",
+        f"- **阶段**：{phase_label}（`{phase}`）",
         f"- **轮次**：{data.get('round')} / {data.get('max_rounds')}",
         f"- **更新**：{_cell(data.get('updated_at'))}",
         "",
@@ -72,6 +106,7 @@ def render_tracker(data: dict[str, Any]) -> str:
         f"| 申请目录 | {_cell(paths.get('application_dir'))} |",
         f"| 问题清单 | {_cell(paths.get('issues_md'))} |",
         "",
+        *_impact_lines(data),
         "## 议题",
         "",
     ]
@@ -132,7 +167,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         data = load_docket(path)
-        errors = validate_docket(data)
+        # 历史终案发现新变更也须能生成警示；是否可以收口由 validate_docket 判定。
+        errors = validate_docket(data, base=path.parent, check_completion=False)
         if errors:
             print("DOCKET_ERROR: " + "; ".join(errors), file=sys.stderr)
             return 2

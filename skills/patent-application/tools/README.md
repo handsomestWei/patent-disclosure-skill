@@ -7,6 +7,7 @@
 | `material_gate.py` | `APPLICATION_GATE:`、`APPLICATION_EVIDENCE:` | 0 材料齐全，不代表证据充分；2 缺材料；1 用法错误 |
 | `audit_claims.py` | `APPLICATION_CLAIMS:` | 0 无 ERROR；1 有 ERROR |
 | `check_claim_support.py` | `CLAIM_SOURCE:`、`APPLICATION_CLAIM_SUPPORT:` | 逐项核对来源与版本；0 无 ERROR，1 有 ERROR；`--json` 提供明细 |
+| `claim_trace.py` | `CLAIM_TRACE:` | 跨包交接时从本轮计划生成内部证据索引；`--check` 只读重核。0 表示登记项机械检查通过，1 不得沿用 |
 | `plan_figures.py` | `APPLICATION_FIG_PLAN:` | 0 无 ERROR；1 有 ERROR |
 | `check_numeral_register.py` | `APPLICATION_NUMERALS:` | 0 无 ERROR；1 有 ERROR |
 | `render_invention_figures.py` | `APPLICATION_FIG:` | 0 已出 SVG；PNG 失败不单独当致命（看 png_fail） |
@@ -48,6 +49,8 @@ python skills/patent-application/tools/emit_divisional_html.py --dir outputs/pat
 `emit_divisional_html.py` 读同目录 `分案核对稿.md`，用本文件 `view_dict()` 把界面文案写进单文件 HTML。Agent 不读 HTML。
 
 `check_claim_support.py` 只读本案 `application_plan.yaml` 和已登记材料。见[逐项映射与示例](../references/schemas/application_plan.schema.yaml)。`--index` 在本机显示原文和摘要，注意不要外发。`--write-review` 与 `check_support.py` 均更新两份内部 Markdown 的溯源区块。`emit_application_docx.py` 写权要前重新核验，不会删除旧 Word。旧稿可单跑 `audit_claims.py` 做结构检查；重新导出正式权要前先补映射。外观设计无需权要。
+
+`claim_trace.py --dir <本轮目录>` 生成 [claim_evidence.json](../references/evidence.md#申请稿的证据索引)。交接前加 `--check` 复核。审本包同版权要原文可在 `emit_review.py` 后加 `--evidence <索引> --case-id <案号> --version <版本>`，仅建立索引指针，不传递核验结论。
 
 宣传语词库：`references/promo_terms.yaml`（`lexicon.py` 加载；权要与摘要共用）。增删词条不必改脚本。  
 `check_design_views.py` 与 `references/design_view_cnipa.md` 是交底包副本，禁止只改一边。测试 `tests/test_design_view_sync.py` 会比对。

@@ -83,6 +83,8 @@ def validate_family(plan: dict[str, Any]) -> list[str]:
             errors.append(f"{nid} 列为{BATCH_ZH[batch]}须写 trigger（触发条件）")
         if batch == "now" and node.get("material_ok", True) is False:
             errors.append(f"{nid} material_ok=false 不能列为本轮")
+        if batch == "now" and not existing and dens != "sparse":
+            errors.append(f"{nid} matrix_density 为 {dens or '空'}，未经核实为 sparse 不得列为本轮")
         blocks = node.get("blocks")
         if blocks is not None and not isinstance(blocks, (list, str)):
             errors.append(f"{nid} blocks 须为绕行路线编号列表")
@@ -121,8 +123,6 @@ def validate_family(plan: dict[str, Any]) -> list[str]:
                 errors.append(f"{nid} n_class 须 improve|alternative|scenario|chain")
             if not _text(node.get("distinct_from_core")):
                 errors.append(f"{nid} 外围须写 distinct_from_core（与核心的差异特征）")
-            if dens == "dense" and batch == "now":
-                errors.append(f"{nid} 所在矩阵格公开方案已较多（dense），不得列为本轮")
             sats.append(node)
     if len(ids) != len(set(ids)):
         errors.append("node id 重复")

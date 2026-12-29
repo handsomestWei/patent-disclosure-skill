@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 from serve_map import MapHandler  # noqa: E402
+from claim_feature_view import attach_claim_features, find_claim_features  # noqa: E402
 from ipc_titles import load_ipc_subclasses, resolve_ipc_csv  # noqa: E402
 from ipc_scheme.parse import finalize_zh, parse_en_xml, parse_ipcpub_json  # noqa: E402
 from ipc_scheme.download import ipcpub_scheme_json_url  # noqa: E402
@@ -111,9 +112,11 @@ def test_claim_feature_view_clusters_and_lists_missing() -> None:
         miss = papers / "CN119961392A" / "CN119961392A_解读_20260101.md"
         for path, pub in ((left, "CN119961390A"), (right, "CN119961391A"), (miss, "CN119961392A")):
             path.parent.mkdir(parents=True)
-            path.write_text(_note(pub), encoding="utf-8")
+            path.write_text(_note(pub).replace("domain:", "version: A\ndomain:"), encoding="utf-8")
         feature = {
             "pub_number": "CN119961390A",
+            "version": "A",
+            "verification": "verified",
             "features": [{"feature_id": "F1", "claim_no": 1, "text": "油冷回路带走绕组热量", "plain": "油冷回路带走绕组热量"}],
         }
         (left.parent / "claim_features.json").write_text(json.dumps(feature, ensure_ascii=False), encoding="utf-8")
@@ -126,6 +129,87 @@ def test_claim_feature_view_clusters_and_lists_missing() -> None:
         assert by_pub["CN119961390A"]["claim_feature_cluster"] == by_pub["CN119961391A"]["claim_feature_cluster"]
         assert payload["claim_features"]["present"] == 2
         assert payload["claim_features"]["missing"] == 1
+
+
+def test_claim_feature_identity_and_verification_gate() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        vault = Path(td)
+        pub = "CN111111111A"
+        path = vault / "Research" / "Patents" / pub / "claim_features.json"
+        path.parent.mkdir(parents=True)
+        rec = {"pub": pub, "version": "v2", "note_path": f"Research/Patents/{pub}/note.md"}
+        row = {"feature_id": "F1", "claim_no": 1, "text": "分区冷却流道", "plain": "未经核验的改写",
+               "qualified_id": f"{pub}:publication:v2:C1:F1"}
+        good = {"pub_number": " cn 111111111 a ", "version": "v2", "features": [row], "verified": True}
+        path.write_text(json.dumps(good), encoding="utf-8-sig")
+        assert find_claim_features(vault, rec) == path
+        assert attach_claim_features([rec], vault)["present"] == 1
+        assert rec["claim_feature_text"] == row["text"]
+        assert rec["claim_feature_version"] == "v2"
+        for changes in (
+            {"pub_number": "CN222222222B", "version": "v1", "verified": False},
+            {"pub_number": "CN222222222B"}, {"pub_number": "CN111111111B"},
+            {"pub_number": ""}, {"pub_number": "CN111111111"}, {"kind_code": "B"},
+            {"version": "v1"}, {"version": None}, {"version": "unspecified"},
+            {"verified": False}, {"verified": "true"}, {"verified": 1},
+            {"verification": "unverified"}, {"verification": "failed"}, {"passed": False},
+            {"checks": [{"feature_id": "F1", "claim_no": 1, "claim_text": "unverified", "desc_paras": "not_cited"}]},
+            {"features": []}, {"features": [{"claim_no": 1, "plain": "只有意译"}]},
+            {"features": [row, {**row, "verified": False}]},
+            {"features": [{**row, "version": "v1"}]},
+            {"features": [{**row, "qualified_id": f"{pub}:publication:v1:C1:F1"}]},
+        ):
+            path.write_text(json.dumps({**good, **changes}), encoding="utf-8")
+            assert find_claim_features(vault, rec) is None, changes
+            assert attach_claim_features([rec], vault) == {"present": 0, "missing": 1, "clusters": []}, changes
+            assert not rec["claim_feature_text"] and not rec["claim_feature_cluster"]
+            assert "claim_features_path" not in rec and "claim_feature_version" not in rec
+        for field in ("pub_number", "version", "verified"):
+            legacy = {k: v for k, v in good.items() if k != field}
+            path.write_text(json.dumps({**legacy, "passed": True}), encoding="utf-8")
+            assert find_claim_features(vault, rec) is None
+        path.write_text(json.dumps(good), encoding="utf-8")
+        for changes in ({"pub": ""}, {"version": ""}, {"version": "unknown"}, {"version": "v1"},
+                        {"evidence_scope": "abstract_only"}, {"claim_features_verification": "missing"}):
+            assert find_claim_features(vault, {**rec, **changes}) is None
+        report = path.with_name("claim_features.json.lint.json")
+        report.write_text(json.dumps({"pub_number": pub, "version": "v2", "verification": "failed"}), encoding="utf-8")
+        assert find_claim_features(vault, rec) is None
+        report.unlink()
+        attach_claim_features([rec], vault)
+        assert attach_claim_features([rec], None)["missing"] == 1
+        assert "claim_features_path" not in rec and "claim_feature_version" not in rec
+
+
+def test_versions_do_not_share_cache_or_cluster_identity() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        vault = Path(td)
+        pub = "CN111111111A"
+        for version, text in (("v1", "分区冷却流道"), ("v2", "轮毂传动装置")):
+            folder = vault / "Research" / "Patents" / pub / version
+            folder.mkdir(parents=True)
+            note = folder / f"{pub}_解读_20261229.md"
+            body = _note(pub).replace("domain:", f"version: {version}\ndomain:")
+            note.write_text(body, encoding="utf-8")
+            feature = {"pub_number": pub, "version": version, "verification": "verified",
+                       "features": [{"claim_no": 1, "text": text}]}
+            (folder / "claim_features.json").write_text(json.dumps(feature), encoding="utf-8")
+        payload = build_payload(vault, embed=False)
+        assert payload["claim_features"]["present"] == 2
+        assert len(payload["claim_features"]["clusters"]) == 2
+        assert [r["claim_feature_text"] for r in payload["patents"]] == ["分区冷却流道", "轮毂传动装置"]
+        assert {c["members"][0]["version"] for c in payload["claim_features"]["clusters"]} == {"v1", "v2"}
+        stamp = note.stat()
+        note.write_text(body.replace("version: v2", "version: v3"), encoding="utf-8")
+        os.utime(note, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        payload = build_payload(vault, embed=False)
+        assert payload["claim_features"]["missing"] == 1
+        assert payload["patents"][1]["version"] == "v3"
+        note.write_text(body.replace(f"pub_number: {pub}", ""), encoding="utf-8")
+        assert build_payload(vault, embed=False)["claim_features"]["present"] == 1
+        note.write_text(body, encoding="utf-8")
+        (folder / "claim_features.json").write_bytes(b"\xff")
+        assert build_payload(vault, embed=False)["claim_features"]["present"] == 1
 
 
 def test_map_home_is_documents_skill_sibling_of_oa() -> None:
@@ -411,6 +495,8 @@ def test_ipc_scheme_en_xml_fixture() -> None:
 if __name__ == "__main__":
     test_scan_and_payload()
     test_claim_feature_view_clusters_and_lists_missing()
+    test_claim_feature_identity_and_verification_gate()
+    test_versions_do_not_share_cache_or_cluster_identity()
     test_map_home_is_documents_skill_sibling_of_oa()
     test_means_effects_skips_markdown_prose()
     test_tech_effect_fallback_ipc_domain()

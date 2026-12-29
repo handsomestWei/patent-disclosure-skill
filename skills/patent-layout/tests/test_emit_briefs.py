@@ -34,13 +34,15 @@ class BriefContentTests(unittest.TestCase):
         self.bundle = fx.running_example()
 
     def test_core_brief(self) -> None:
+        self.bundle["design_around"]["features"][0]["qualified_id"] = "A:claims:v1:C1:F1"
         text = _brief(self.bundle, "C1")
         for needle in (
             "**C1**（核心）", "核心件 | `outputs/快拆滤芯座/快拆滤芯座_20261206090000.md`",
             "**F1** 卡扣与导向筋共同对滤芯周向定位", "**K1** 导向筋沿周向均布至少三条 —— 挡 R2",
             "  - **K2** 导向筋的自由端设导入斜面", "从核心件拿掉", "到位检测 → P2（转为外围）",
             "**R3 筋槽互换**", "由 核心独权 挡", "另存新时间戳", "第五章只留上面的独权必要特征",
-            "**m1 × e1**", "检索词「卡扣 滤芯 快拆 密封」，命中 9",
+            "**m1 × e1**", "检索词「卡扣 滤芯 快拆 密封」，候选 9，已核同篇关联 1 篇",
+            "CN210000001U [0012]：按动卡扣", "A:claims:v1:C1:F1",
         ):
             self.assertIn(needle, text)
         self.assertNotIn("与核心的差异", text)
@@ -128,6 +130,16 @@ class WriteBriefsTests(unittest.TestCase):
             d = fx.write_bundle(Path(td), bundle)
             with self.assertRaises(ValueError):
                 write_briefs(d)
+
+    def test_no_briefs_on_unsubstantiated_sparse_or_missing_matrix(self) -> None:
+        bundle = fx.running_example()
+        bundle["matrix"]["cells"][0].pop("relations")
+        for matrix in (bundle["matrix"], {}):
+            with tempfile.TemporaryDirectory() as td:
+                d = fx.write_bundle(Path(td), dict(bundle, matrix=matrix))
+                with self.assertRaises(ValueError):
+                    write_briefs(d)
+                self.assertFalse((d / "briefs").exists())
 
     def test_lamp_example_and_cli(self) -> None:
         with tempfile.TemporaryDirectory() as td:

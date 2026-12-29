@@ -41,6 +41,7 @@ function drawerPatent(p) {
   if (p.one_liner) b += sec("一句话", `<div class="box">${mdInline(p.one_liner)}</div>`);
   const kv = [
     ["公开号", `<span class="mono">${esc(p.pub)}</span>`],
+    ...(p.version ? [["文本版本", esc(p.version)]] : []),
     ["日期", `申请 ${esc(p.filing_date || "—")} · 公开 ${esc(p.publication_date || "—")}`],
     ["IPC", (p.ipc_codes || []).map(ipcChip).join(" ") || esc(p.ipc || "—")],
     ["申请人", esc((p.assignees || []).join("、") || "—")],
@@ -115,24 +116,29 @@ function drawerList(sel) {
   return { head, body, list: items.map((p) => p.pub) };
 }
 
+function selectedPatent(sel) {
+  return sel.note ? DATA.patents.find((p) => p.note_path === sel.note && p.pub === sel.id) : findPub(sel.id);
+}
+
 function renderDrawer() {
   const sel = S.sel;
   if (!sel) return;
   let out = null;
-  if (sel.t === "patent") { const p = findPub(sel.id); if (p) out = drawerPatent(p); }
+  if (sel.t === "patent") { const p = selectedPatent(sel); if (p) out = drawerPatent(p); }
   else if (sel.t === "cluster") { const cl = (TERRAIN.clusters || []).find((c) => c.id === sel.id); if (cl) out = drawerCluster(cl); }
   else if (sel.t === "applicant") out = drawerApplicant(sel.id);
   else if (sel.t === "list") out = drawerList(sel);
   if (!out) { closeDrawer(); return; }
-  if (out.list) S.list = out.list;
+  if (sel.note) S.list = viewPatents().map((p) => p.note_path);
+  else if (out.list) S.list = out.list;
   else if (!S.list.includes(sel.id)) S.list = viewPatents().map((p) => p.pub);
-  const ix = S.list.indexOf(sel.id);
+  const ix = S.list.indexOf(sel.note || sel.id);
   $("#dr-head").innerHTML = out.head + `<div class="dr-nav">${S.hist.length ? `<button class="btn icon sm" data-nav="back" title="返回上一个">${I.back}</button>` : ""}<button class="btn icon sm" data-nav="prev" title="上一篇（↑）"${ix > 0 ? "" : " disabled"}>${I.up}</button><button class="btn icon sm" data-nav="next" title="下一篇（↓）"${ix >= 0 && ix < S.list.length - 1 ? "" : " disabled"}>${I.down}</button><button class="btn icon sm" data-nav="close" title="关闭（Esc）">${I.close}</button></div>`;
   $("#dr-body").innerHTML = out.body;
   $("#dr-body").scrollTop = 0;
 }
 
-function sameSel(a, b) { return !!a && !!b && a.t === b.t && a.id === b.id; }
+function sameSel(a, b) { return !!a && !!b && a.t === b.t && a.id === b.id && a.note === b.note; }
 
 function select(sel, opts) {
   const o = opts || {};
@@ -140,7 +146,7 @@ function select(sel, opts) {
   if (S.sel && !o.replace) S.hist.push(S.sel);
   S.sel = sel;
   if (sel.t === "patent") {
-    const p = findPub(sel.id);
+    const p = selectedPatent(sel);
     if (!p) { closeDrawer(); return; }
     // 领域筛选下看不到这一篇：先清筛选
     if (S.domain && !viewPatents().includes(p)) { S.domain = ""; renderChrome(); }
@@ -172,7 +178,12 @@ function closeDrawer() {
 
 function movePatent(delta) {
   if (!S.sel || S.sel.t !== "patent" || S.list.length < 2) return;
-  const i = Math.max(0, S.list.indexOf(S.sel.id));
+  const i = Math.max(0, S.list.indexOf(S.sel.note || S.sel.id));
   const pub = S.list[(i + delta + S.list.length) % S.list.length];
+  if (S.sel.note) {
+    const p = viewPatents().find((item) => item.note_path === pub);
+    if (p) select({ t: "patent", id: p.pub, note: p.note_path }, { replace: true });
+    return;
+  }
   if (pub && pub !== S.sel.id) select({ t: "patent", id: pub }, { replace: true });
 }

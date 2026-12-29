@@ -10,6 +10,21 @@
 
 对照结果的主文件是 **单文件 HTML**。写法对齐 Solve Charts / Patlytics / Andy：四列、跨列同色、书面对应说明、可点出处、总览与权项读法。禁止只填「结构对应」那种玩具格。不出 Excel。
 
+## 左列与交接键
+
+- 一表只用一个左侧案件或公开号、文献角色和版本。已有 `claim_features.json` 或本案 `claim_evidence.json` 时，按选定权项复制 `features[].qualified_id`、`claim_no`、`feature_id`、`text`，不要重编号。`left` 带入原有 `case_id`、`version`，本案索引另保留 `stage`、`claims_sha256`、`features_path`。公开文献左侧用完整 `pub_number`。本地会话 `intake.case_id` 须为实际案号。
+- `cells` 用 `qualified_id` + `column_id` 定位，驳回点用 `qualified_ids` 列表；若同时传 `feature_ids` 须逐一对应。`belt:claims:v1:C1:F1` 与 `belt:claims:v1:C2:F1` 是两行。旧数据只在 `feature_id` 在整表唯一时可省全号；有歧义、错案、错版、错权或重复格退回核对，不能删全号绕过。`unknown` / `unspecified` 不算同版。
+- 检索的 `covers_feature=null` 仅是候选，按原全号带到对应格，导出强制待核；非空也不替代下述核验。取得同版原文并独立核过后另做新格，不能直接把候选改成已核。索引/编号本身不是覆盖或修改依据。
+
+```json
+{"scene":"oa","left":{"case_id":"belt","version":"v1"},
+ "features":[{"qualified_id":"belt:claims:v1:C1:F1","feature_id":"F1","claim_no":1,"text":"冷却腔"},
+             {"qualified_id":"belt:claims:v1:C2:F1","feature_id":"F1","claim_no":2,"text":"密封圈"}],
+ "columns":[{"id":"D1","pub_number":"CN123456A","path":"D1/description_paragraphs.json"}],
+ "cells":[{"qualified_id":"belt:claims:v1:C2:F1","column_id":"D1","covers_feature":null}],
+ "rejections":[{"item":"第1条","qualified_ids":["belt:claims:v1:C2:F1"],"column_ids":["D1"]}]}
+```
+
 ## 逐格核验（`verification`）与覆盖强度（`strength`）
 
 先记材料状态，再判断覆盖。`已核` 只表示填表人核过所引证据，不能扩大成已核全文。
@@ -90,12 +105,12 @@
 
 ## 写入 payload 后导出
 
-字段：`scene`、`left`、`features`、`columns`、`cells`、`highlights`；审查答复另加 `rejections`（`item`、`statute`、`feature_ids`、`column_ids`、`examiner_view`）。
+字段：`scene`、`left`、`features`、`columns`、`cells`、`highlights`；审查答复另加 `rejections`（`item`、`statute`、`qualified_ids` 或旧 `feature_ids`、`column_ids`、`examiner_view`）。
 
 ```bash
 python skills/patent-chart/tools/emit_chart.py \
   --json outputs/patent-chart/{案件}/{会话}/_payload.json \
-  --into outputs/patent-chart/{案件}/{会话}
+  --into outputs/patent-chart/{案件}/{会话} --offline
 ```
 
 看 `CHART_HTML:`（给人传）以及 `CHART_JSON:`（再导出）。场景页由脚本按 `scene` 追加。对话只给 html 路径。

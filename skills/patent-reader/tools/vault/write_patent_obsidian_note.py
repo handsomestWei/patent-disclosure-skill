@@ -51,6 +51,7 @@ try:
         render_claim_tree_markdown,
         upsert_claim_tree_section,
     )
+    from analyze.claim_evidence import publication_version
     from vault.obsidian_frontmatter import enrich_note_frontmatter, load_tech_effect
     from vault.obsidian_glossary import scan_vault_related
     from vault.schema_vault import (
@@ -83,6 +84,7 @@ except ImportError:  # python -m 包内导入
         render_claim_tree_markdown,
         upsert_claim_tree_section,
     )
+    from tools.patent_reader.analyze.claim_evidence import publication_version
     from tools.patent_reader.vault.obsidian_frontmatter import enrich_note_frontmatter, load_tech_effect
     from tools.patent_reader.vault.obsidian_glossary import scan_vault_related
     from tools.patent_reader.vault.schema_vault import (
@@ -839,8 +841,12 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     ts = datetime.now().strftime("%Y%m%d")
-    filename = f"{slugify_pub(pub)}_解读_{ts}.md"
     pub_slug = slugify_pub(pub)
+    version = publication_version(manifest)
+    if version and version != publication_version({"pub_number": pub}):
+        # 同一公开号的独立修订本不能覆盖原版笔记及其特征清单。
+        pub_slug += f"_{version}"
+    filename = f"{pub_slug}_解读_{ts}.md"
 
     vault = Path(cfg["obsidian_vault"]).resolve() if cfg["obsidian_vault"] else None
     papers = cfg["papers_dir"]
@@ -933,6 +939,7 @@ def main(argv: list[str] | None = None) -> int:
         anchor=anchor,
         public_clues=public_clues,
         tech_effect=tech_payload,
+        claim_features_verification=feat_report["verification"] if feat_report else "missing",
     )
 
     if insert_figs:

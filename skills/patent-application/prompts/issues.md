@@ -10,6 +10,7 @@
 
 ## 导出（首次与迭代相同）
 
+- 有跨包交接时，按[证据索引](../references/evidence.md#申请稿的证据索引)补本版 `locations`；迭代须更新 `claim_version` 和受影响的引用，不复制旧索引。运行 `python skills/patent-application/tools/claim_trace.py --dir <本轮目录>`，失败或未关联项进问题清单，不能将失败的索引交给下游。旧稿未建索引不影响原有正式文件校验。
 - `emit_application_docx.py --dir <本轮目录>` 默认在尝试出具 Word 后生成一份 `申请稿核对-*.html`。即使 Word 校验失败也要从脚本输出核实页面生成状态；逐件说明本轮未出具的文件、原因和补件人，不拿旧 Word 补数。
 - 外观、跳过 Word 或只重出页面：`emit_application_review_html.py --dir <本轮目录>`。独立生成不推定目录中已有 Word 为本轮出具。若导出后补记问题，重出页面；若改了底稿，先重新校验。
 - `APPLICATION_REVIEW_HTML:` 给出路径；`APPLICATION_REVIEW_HTML_ERROR:` 或无成功结果时，告知页面未生成及已知原因。保留底稿和核验结果，页面成败不改变 Word 出具结论。

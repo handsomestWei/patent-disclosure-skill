@@ -6,6 +6,7 @@
 
 - **审查意见通知书 / 补正通知书 PDF**（用户给路径即可）  
 - 可选：本申请权要/说明书 PDF 或摘录路径  
+- 可选：本案 `claim_evidence.json`、生成该索引的 `权利要求书.md` **原始字节文件**，以及独立确认的案件标识、版本。与检索命中的历史 `case_id` 分开。首次提交、当前稿、拟修改稿分别标明，不能把当前稿当首次提交件。
 - 可选：专利类型、已知法条/缺陷标签  
 
 Agent **必须**先跑抽取，不要让用户「先转文本再粘贴」。
@@ -104,21 +105,29 @@ python skills/patent-oa/tools/search_cases.py --pdf path/to/office_action.pdf \
 形式缺陷、清楚性、无对比文件：**跳过**。有 D 号的实体缺陷才做。
 
 1. 对照表与草稿写进**同一会话目录** `outputs/oa/{案件}/{会话}/`。  
-2. 导出用本包副本 `write_intake.py`、`emit_chart.py`（同目录还有 `highlights.py` 与 `html/` 模板）。改对照包时覆盖本包同名文件。  
+2. 导出用本包副本 `write_intake.py`、`emit_chart.py`（同目录还有 `chart_refs.py`、`highlights.py` 与 `html/` 模板）。改对照包时同步同名文件。
 3. 一次提取通知书和本申请已有的三件套，只问影响分析的缺项。通知书里的 D 号和审查员引述不能代替对比文件原文。
 4. 写入 intake 并导出：
 
 ```bash
 python skills/patent-oa/tools/write_intake.py --into {OA会话目录} --json {intake.json}
-python skills/patent-oa/tools/emit_chart.py --json {OA会话目录}/_payload.json --into {OA会话目录}
+python skills/patent-oa/tools/emit_chart.py --offline --json {OA会话目录}/_payload.json --into {OA会话目录}
 ```
 
-5. payload：`scene` 固定 `oa`；`rejections` 每条含 `item`（如第1条）、`statute`、`feature_ids`、`column_ids`、`examiner_view`（摘审查员原意）。html 自动加「驳回映射」页签。  
+5. payload：`scene` 固定 `oa`；`rejections` 每条含 `item`（如第1条）、`statute`、`qualified_ids`、`column_ids`、`examiner_view`（摘审查员原意）。html 自动加「驳回映射」页签。
+   - 本案 `intake.case_id` 与 `left.case_id` 使用同一案件标识，`left` 另带 `version`、`stage`、`claims_sha256`、`features_path`。有索引时从中选取对应权项的 `qualified_id`、`feature_id`、`claim_no`、`text` 填 `features`；各格按 `qualified_id` + `column_id` 引用，驳回点如 `{"item":"第1条","qualified_ids":["belt:claims:v1:C2:F1"],"column_ids":["D1"]}`。权1和权2的 F1 是两条。旧 `feature_ids` 只在局部号全表唯一时单独用。错案、错版、错权、歧义退回核对，禁止剥掉前缀强配。
+   - `covers_feature=null` 按原全号带入对应格，仅检索候选，不能当覆盖或未公开；其他检索结果也须回原件核对。
 6. D 列写 `pub_number`（含版本尾码）和 `path`（同号 `description_paragraphs.json` 或所在目录）。逐格填 `verification` 和 `strength`：
    - `未取得`、`未核` → `待核`；缺格、只有摘要/链接或定位无法验证时保留待核。例：`{"feature_id":"F1","column_id":"D1","verification":"未取得","strength":"待核"}`。
    - `已核` → `强/中/弱`，附原句 `quote` 和主段 `desc_para`（如 `0021`）或 `cite`（如 `说明书 [0021]`）。导出核对本地公开号版本、段号和摘录；旧格式 `摘录相符` 仅指文字匹配。权项、图位须回原件核查并注明编号。
    - `核过未见`、`明确不同` → `无`，附具体定位和 `analysis`，说明核对范围或差异；明确不同时附相反限定的原句。不得将未核当成未披露或答复依据。
 7. 对照表、`Fk`、覆盖强弱留在 HTML 与机读底稿 `chart.json`。意见陈述草稿和 Word 不写这些。对话摘要只给 HTML 路径。
+
+### 4.6 本案引用核对（有索引且引用特征时执行，无对照表也可做）
+
+1. 将引用写到本轮独立 `response_refs.json`，格式与命令见 [本包工具说明](../tools/README.md#本案引用核对)。`notice_item` 对齐驳回点，分别记录通知书抽取文本与本稿的行号和逐字摘录，按 `qualified_id` 引用，不能将内部编号写入正文。
+2. 执行本包 `check_response_refs.py`，本轮有驳回映射就传 `--chart`。只争用 `purpose=argument`；修改定位用 `amendment`，须另给 `--as-filed` 和匹配首次提交的 `as_filed` 索引。不同版本分开核，不能把预提交或新草稿索引当原件。逐处回查原始申请文件及组合依据，保留第 4 步权要差异对照。
+3. 核对只证明所指文本位置，不证明支持、披露、技术对应或允许修改。索引的 `refs`、`upstream`、`locations` 只作回查线索；无索引、无原件、失败、跨版本或摘录无法唯一定位均保留待核，列出具体缺项，请人工复核。不能沿用旧报告或凭标识升级已核，不参与策略打分。换稿、转递交正文后按实际新文本重新定位并另存，原文件不改。
 
 ### 5. 事后摘要（简短，不挡流程）
 

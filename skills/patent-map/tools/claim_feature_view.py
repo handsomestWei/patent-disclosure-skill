@@ -7,64 +7,136 @@ import re
 from pathlib import Path
 
 
-def _norm_pub(pub: str) -> str:
-    return re.sub(r"\s+", "", pub or "").upper()
+_PUB = re.compile(r"[A-Z]{2}D?[0-9]{6,13}([A-Z][0-9]?)")
+_UNKNOWN = {"unspecified", "unknown", "none", "null", "na", "未指定", "未知", "不明", "待定", "待核"}
 
 
-def _feature_text(data: dict) -> str:
-    rows = []
-    for item in data.get("features") or []:
-        if not isinstance(item, dict):
+def _norm_pub(pub: object) -> str:
+    return re.sub(r"\s+", "", pub).upper() if isinstance(pub, str) else ""
+
+
+def _identity(data: dict, pub_field: str) -> tuple[str, str] | None:
+    pub = _norm_pub(data.get(pub_field))
+    match = _PUB.fullmatch(pub)
+    version = data.get("version")
+    if not match or not isinstance(version, str):
+        return None
+    version = version.strip()
+    if not re.fullmatch(r"\w[\w.-]*", version) or version.lower() in _UNKNOWN:
+        return None
+    if re.fullmatch(r"[ABCUYS]\d?", version, re.I):
+        version = version.upper()
+        if version != match[1]:
+            return None
+    if any(_norm_pub(data[k]) != pub for k in ("pub", "pub_number") if k in data):
+        return None
+    if "kind_code" in data and _norm_pub(data["kind_code"]) != match[1]:
+        return None
+    if data.get("evidence_version", version) != version:
+        return None
+    return pub, version
+
+
+def _verified(data: dict, *, required: bool = True) -> bool:
+    # passed 只说明结构检查通过；任何相反、未知或类型错误的声明都不能被覆盖。
+    return (
+        (not required or "verification" in data or "verified" in data)
+        and data.get("verification", "verified") == "verified"
+        and data.get("verified", True) is True
+        and data.get("passed", True) is True
+        and not data.get("issues")
+        and data.get("evidence_scope") != "abstract_only"
+        and data.get("claim_features_verification", "verified") == "verified"
+    )
+
+
+def _checks_agree(data: dict, features: list) -> bool:
+    """可选的逐行报告只能否决，不能替代清单的核验状态。"""
+    if "checks" not in data:
+        return True
+    checks = data["checks"]
+    return isinstance(checks, list) and len(checks) == len(features) and all(
+        isinstance(check, dict) and isinstance(row, dict)
+        and check.get("feature_id") == row.get("feature_id")
+        and check.get("claim_no") == row.get("claim_no")
+        and check.get("claim_text") == "verified"
+        and check.get("desc_paras") == ("present" if row.get("desc_paras") else "not_cited")
+        for check, row in zip(checks, features)
+    )
+
+
+def _feature_text(data: dict, key: tuple[str, str]) -> str:
+    features = data.get("features")
+    if not _verified(data) or not isinstance(features, list) or not _checks_agree(data, features):
+        return ""
+    primary, rows = [], []
+    pub, version = key
+    for item in features:
+        if not isinstance(item, dict) or not _verified(item, required=False):
+            return ""
+        if _identity({"pub_number": pub, "version": version, **item}, "pub_number") != key:
+            return ""
+        claim = str(item.get("claim_no", ""))
+        text = item.get("text")
+        if not re.fullmatch(r"[1-9]\d*", claim) or not isinstance(text, str):
+            return ""
+        text = text.replace("\u200b", "").strip()
+        if not text:
+            return ""
+        if "qualified_id" in item:
+            parts = str(item["qualified_id"]).split(":")
+            if (len(parts) not in (5, 6) or not all(parts)
+                    or parts[2:5] != [version, f"C{claim}", item.get("feature_id")]
+                    or (_PUB.fullmatch(_norm_pub(parts[0])) and _norm_pub(parts[0]) != pub)
+                    or (len(parts) == 6 and not re.fullmatch(r"P\d{4}", parts[5]))):
+                return ""
+        # reader 核的是原文短语，不是 plain 释义。
+        rows.append(text)
+        if claim == "1":
+            primary.append(text)
+    return "。".join(primary or rows)[:1200]
+
+
+def _feature_index(vault: Path, patents: list[dict]) -> dict:
+    """每次扫描只读取一次候选，路径仅用于发现；同号同版的冲突副本不择一猜测。"""
+    root = vault / "Research" / "Patents"
+    candidates = set(root.rglob("claim_features.json"))
+    for rec in patents:
+        if rec.get("note_path") and (key := _identity(rec, "pub")):
+            parent = (vault / rec["note_path"]).parent
+            candidates.update((parent / "claim_features.json", parent / f"{key[0]}_claim_features.json"))
+    index = {}
+    for path in sorted(candidates):
+        try:
+            if not path.is_file() or not path.resolve().is_relative_to(vault.resolve()):
+                continue
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
             continue
-        claim_no = item.get("claim_no")
-        if claim_no not in (1, "1", None):
+        if not isinstance(data, dict) or not (key := _identity(data, "pub_number")):
             continue
-        text = str(item.get("plain") or item.get("text") or "").strip()
-        if text:
-            rows.append(text)
-    if not rows:
-        for item in data.get("features") or []:
-            if isinstance(item, dict):
-                text = str(item.get("plain") or item.get("text") or "").strip()
-                if text:
-                    rows.append(text)
-    return "。".join(rows)[:1200]
+        text = _feature_text(data, key)
+        # reader 校验失败时保留原文件，旁路失败报告必须能撤销旧的 verified。
+        report_path = path.with_name(path.name + ".lint.json")
+        if text and report_path.is_file():
+            try:
+                report = json.loads(report_path.read_text(encoding="utf-8-sig"))
+                if (not isinstance(report, dict) or _identity(report, "pub_number") != key
+                        or not _verified(report) or not _checks_agree(report, data["features"])):
+                    text = ""
+            except (OSError, ValueError):
+                text = ""
+        if not text or (key in index and index[key][1] != text):
+            index[key] = (None, "")
+        else:
+            index.setdefault(key, (path, text))
+    return index
 
 
 def find_claim_features(vault: Path, rec: dict) -> Path | None:
-    note_rel = str(rec.get("note_path") or "")
-    pub = _norm_pub(str(rec.get("pub") or ""))
-    candidates: list[Path] = []
-    if note_rel:
-        note = vault / note_rel
-        candidates.extend(
-            [
-                note.parent / "claim_features.json",
-                note.parent / f"{pub}_claim_features.json",
-            ]
-        )
-    root = vault / "Research" / "Patents"
-    if root.is_dir() and pub:
-        for path in root.rglob("claim_features.json"):
-            candidates.append(path)
-    seen: set[Path] = set()
-    for path in candidates:
-        resolved = path.resolve() if path.exists() else path
-        if resolved in seen or not path.is_file():
-            continue
-        seen.add(resolved)
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        if not isinstance(data, dict):
-            continue
-        file_pub = _norm_pub(str(data.get("pub_number") or ""))
-        if file_pub and pub and file_pub != pub and pub not in _norm_pub(str(path)):
-            continue
-        if data.get("features"):
-            return path
-    return None
+    if not _verified(rec, required=False) or not (key := _identity(rec, "pub")):
+        return None
+    return _feature_index(vault, [rec]).get(key, (None, ""))[0]
 
 
 def _bigrams(text: str) -> set[str]:
@@ -82,68 +154,57 @@ def _jaccard(left: set[str], right: set[str]) -> float:
 
 
 def attach_claim_features(patents: list[dict], vault: Path | None) -> dict:
-    missing = 0
+    index = _feature_index(vault, patents) if vault else {}
     present = 0
-    if not vault:
-        for rec in patents:
-            rec["claim_features_status"] = "missing"
-            rec["claim_feature_text"] = ""
-            rec["claim_feature_cluster"] = ""
-            missing += 1
-        return {"present": 0, "missing": missing, "clusters": []}
     for rec in patents:
-        path = find_claim_features(vault, rec)
-        if not path:
-            rec["claim_features_status"] = "missing"
-            rec["claim_feature_text"] = ""
-            rec["claim_feature_cluster"] = ""
-            missing += 1
-            continue
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            rec["claim_features_status"] = "missing"
-            rec["claim_feature_text"] = ""
-            rec["claim_feature_cluster"] = ""
-            missing += 1
+        rec.update(claim_features_status="missing", claim_feature_text="", claim_feature_cluster="")
+        rec.pop("claim_features_path", None)
+        rec.pop("claim_feature_version", None)
+        key = _identity(rec, "pub")
+        path, text = index.get(key, (None, ""))
+        if not path or not _verified(rec, required=False):
             continue
         rec["claim_features_status"] = "present"
-        rec["claim_features_path"] = str(path.relative_to(vault)).replace("\\", "/") if vault in path.parents or path.is_relative_to(vault) else path.name
-        rec["claim_feature_text"] = _feature_text(data if isinstance(data, dict) else {})
-        rec["claim_feature_version"] = str((data or {}).get("version") or "")
+        rec["claim_features_path"] = path.relative_to(vault).as_posix()
+        rec["claim_feature_text"] = text
+        rec["claim_feature_version"] = key[1]
         present += 1
     clusters = cluster_claim_features(patents)
-    return {"present": present, "missing": missing, "clusters": clusters}
+    return {"present": present, "missing": len(patents) - present, "clusters": clusters}
 
 
 def cluster_claim_features(patents: list[dict], threshold: float = 0.28) -> list[dict]:
-    featured = [rec for rec in patents if rec.get("claim_features_status") == "present" and rec.get("claim_feature_text")]
-    grams = {rec["pub"]: _bigrams(str(rec.get("claim_feature_text") or "")) for rec in featured}
-    parent = {rec["pub"]: rec["pub"] for rec in featured}
+    featured = []
+    for rec in patents:
+        rec["claim_feature_cluster"] = ""
+        key = _identity(rec, "pub")
+        if (key and rec.get("claim_features_status") == "present" and rec.get("claim_feature_text")
+                and key[1] == rec.get("claim_feature_version") and _verified(rec, required=False)):
+            featured.append(rec)
+    grams = [_bigrams(rec["claim_feature_text"]) for rec in featured]
+    parent = list(range(len(featured)))
 
-    def find(pub: str) -> str:
-        while parent[pub] != pub:
-            parent[pub] = parent[parent[pub]]
-            pub = parent[pub]
-        return pub
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
 
-    pubs = [rec["pub"] for rec in featured]
-    for i, left in enumerate(pubs):
-        for right in pubs[i + 1 :]:
-            if _jaccard(grams[left], grams[right]) >= threshold:
-                a, b = find(left), find(right)
+    for i, left in enumerate(grams):
+        for j in range(i + 1, len(grams)):
+            if _jaccard(left, grams[j]) >= threshold:
+                a, b = find(i), find(j)
                 if a != b:
                     parent[b] = a
-    groups: dict[str, list[str]] = {}
-    for pub in pubs:
-        groups.setdefault(find(pub), []).append(pub)
+    groups: dict[int, list[dict]] = {}
+    for i, rec in enumerate(featured):
+        groups.setdefault(find(i), []).append(rec)
     clusters = []
-    for index, members in enumerate(sorted(groups.values(), key=lambda rows: (-len(rows), rows[0])), start=1):
+    ordered = sorted(groups.values(), key=lambda rows: (-len(rows), rows[0]["pub"], rows[0]["version"]))
+    for index, members in enumerate(ordered, start=1):
         cid = f"cf-{index}"
-        for rec in featured:
-            if rec["pub"] in members:
-                rec["claim_feature_cluster"] = cid
-        clusters.append({"id": cid, "pubs": members, "size": len(members)})
-    for rec in patents:
-        rec.setdefault("claim_feature_cluster", "")
+        for rec in members:
+            rec["claim_feature_cluster"] = cid
+        refs = [{"pub": r["pub"], "version": r["claim_feature_version"]} for r in members]
+        clusters.append({"id": cid, "pubs": [r["pub"] for r in members], "members": refs, "size": len(members)})
     return clusters

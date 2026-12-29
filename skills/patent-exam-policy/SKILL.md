@@ -1,6 +1,6 @@
 ---
 name: patent-exam-policy
-description: "给交底用的政策简报：对照国知局近期口径，说明对交底写法/本稿的影响，并提示申请书式。技能进化仅为旁路，默认只改交底包，须另点名才改文件。"
+description: "专利政策单条核查或交底用政策简报：优先复用本地官方快照，说明国知局口径对交底写法/本稿的影响，并提示申请书式。技能进化仅为旁路，须另点名才改文件。"
 user-invocable: false
 ---
 
@@ -12,7 +12,7 @@ user-invocable: false
 
 ## 何时用
 
-须用户点名（政策简报 / 政策雷达 / 审查政策更新 / `/政策简报` / `/patent-brief` / `/patent-exam-policy`）。「技能进化 / `/patent-evolve`」同一入口，仍先出简报；只有用户再点名改技能时才 `Read` `apply_after_confirm.md`。
+须用户点名（核查某条专利政策 / 政策简报 / 政策雷达 / 审查政策更新 / `/政策简报` / `/patent-brief` / `/patent-exam-policy`）。「技能进化 / `/patent-evolve`」同一入口，仍先出简报；只有用户再点名改技能时才 `Read` `apply_after_confirm.md`。
 
 ## 输入
 
@@ -21,8 +21,8 @@ user-invocable: false
 ## 步骤
 
 1. **`Read`** `prompts/guardrails.md` → `intake.md`
-2. **`python skills/patent-exam-policy/tools/fetch_sources.py`**（默认 24 个月基线；写出 `outputs/exam-policy/snapshots/FETCH-*.json`）
-3. **`Read`** `prompts/research.md`（对照快照补开正文、实用新型/外观/实施细则、相对上次增量）
+2. **`python skills/patent-exam-policy/tools/check_fetch.py`** 只读预检。单条加 `--url 最终地址 --excerpt 连续原句` 及待核日期，按 `intake.md` 回答或说明缺口后**直接结束**。判断现行效力必须加 `--current` 并补查。复核旧 POLICY 只用原绑定，不重新选快照。
+3. **仅完整简报** `Read` `prompts/research.md`：优先复用已有 FETCH 做增量核查；缺口按需补查，缺少可用基线时才完整运行 `python skills/patent-exam-policy/tools/fetch_sources.py`（默认 24 个月）。
 4. **`Read`** `prompts/emit_backlog.md` → 写 `POLICY-*.json`（`meta.snapshot` 指向本次本地 FETCH）→ `emit_policy_html.py --check` → `emit_policy_html.py`（主交付）与 `emit_policy_md.py`（沉淀用）
 5. **仅当**用户明确要求改交底技能 → **`Read`** `prompts/apply_after_confirm.md`
 
@@ -33,4 +33,4 @@ user-invocable: false
 
 ## 产出物
 
-`outputs/exam-policy/`：**`POLICY-*.html`**（主交付，单文件，双击即开）+ **`POLICY-*.json`**（底稿）+ **`POLICY-*.md`**（沉淀到 docs/ 用）。对话末块标题 **交付后请确认**（口令「按简报改交底技能」「采纳 E…」「沉淀到 docs/」）。
+完整简报写入 `outputs/exam-policy/`：**`POLICY-*.html`**（主交付，单文件，双击即开）+ **`POLICY-*.json`**（底稿）+ **`POLICY-*.md`**（沉淀到 docs/ 用）。对话末块标题 **交付后请确认**（口令「按简报改交底技能」「采纳 E…」「沉淀到 docs/」）。
