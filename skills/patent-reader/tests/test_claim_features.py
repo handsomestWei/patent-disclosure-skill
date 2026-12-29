@@ -56,6 +56,8 @@ class ClaimFeaturesTests(unittest.TestCase):
         result = validate_claim_features(_sample())
         self.assertTrue(result["passed"])
         self.assertEqual(result["count"], 2)
+        normalized = normalize_claim_features(_sample())
+        self.assertEqual(normalized["features"][0]["qualified_id"], "CN219812345U:publication:unspecified:C1:F1")
         self.assertEqual(result["verification"], "unverified")
         self.assertEqual(result["checks"][0]["claim_text"], "unverified")
         self.assertEqual(result["checks"][0]["desc_paras"], "unverified")

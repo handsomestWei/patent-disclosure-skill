@@ -95,7 +95,7 @@ python skills/patent-oa/tools/search_cases.py --pdf path/to/office_action.pdf \
 
 - **逐条**对应通知书条目编号。  
 - 引用命中案例时写 `case_id` + 为何可参考 + **差异**。  
-- 若本份策略含修改：每处修改须指向说明书可支持位置（未知则标「待发明人指认段落」）。  
+- 若本份策略含修改：每处修改须指向说明书可支持位置（未知则标「待发明人指认段落」）。先把首次提交权利要求与拟修改权利要求落成文本，再跑 `python skills/patent-oa/tools/compare_claims.py --base <首次提交> --proposed <拟修改> --json`，核对关系变化、新增限定和引用变化。提交后的修改回到原始申请记载，不以最新交底或后补实验代替。  
 - 落盘：先建本轮 `outputs/oa/{案件}/{YYYYMMDD-HHMMSS}/`，草稿写 `意见陈述草稿_{时间戳}.md`（gitignore）。**换策略重出时另存新时间戳，不覆盖上一份。**  
 - 稿头写明：`strategy`（主策略）+ 一句理由。
 

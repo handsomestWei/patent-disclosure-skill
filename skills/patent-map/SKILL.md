@@ -1,6 +1,6 @@
 ---
 name: patent-map
-description: "专利地图：基于通俗解读已入库的 Obsidian 案例，点名后打开五种图。地形按 bge-small-zh 向量摊开。"
+description: "专利地图：基于通俗解读已入库的 Obsidian 案例，点名后打开六种图。地形按 bge-small-zh 向量摊开，另有权要特征视角。"
 user-invocable: false
 ---
 
@@ -8,13 +8,15 @@ user-invocable: false
 
 ## 用途
 
-把已经解读入库的案例摊成五种图（语义地形），给代理师找相近案子、看申请人重叠和文内引证。本包只读 vault、起本地页。空白点只表示「库里没读到」。
+把已经解读入库的案例摊成六种图（语义地形、申请人、引证、功效矩阵、仪表盘、权要特征），给代理师找相近案子、看申请人重叠和文内引证。本包只读 vault、起本地页。空白点只表示「库里没读到」。权要特征视角只聚类已关联 `claim_features.json` 的文献，缺失者单列。
 
 ## 何时用
 
 须用户点名（专利地图 / 案例地图 / `/专利地图` / `/patent-map`）。解读继续只入库。
 
 ## 输入
+
+仅当用户明确要比较两份已有检索快照时，按 `README.md` 的「手动比较两份检索快照」运行 `python skills/patent-map/tools/compare_snapshots.py 旧.json 新.json`，不需要 vault，也不启动下方服务。先报告条件、版本与覆盖缺口，再列命中及同族成员差异；不自动发起检索。
 
 已有解读入库的 vault（与解读同一份：`PATENT_READER_OBSIDIAN_VAULT` 或 `~/.patent-disclosure-skill/obsidian_vault.txt`）。取数优先扫 `Research/Patents/**/*_解读_*.md`。若本机 `obsidian` CLI 可用且库已打开，用 `obsidian vaults` / `base:query` 核对，不替代磁盘扫描。
 

@@ -98,6 +98,34 @@ def test_scan_and_payload() -> None:
         p.write_text(_note("CN119961390A").replace("油冷带走热量。", "结构改了。"), encoding="utf-8")
         recs3 = scan_vault(vault)
         assert recs3[0]["one_liner"] == "结构改了。"
+        assert payload["patents"][0]["claim_features_status"] == "missing"
+        assert payload["claim_features"]["missing"] == 1
+
+
+def test_claim_feature_view_clusters_and_lists_missing() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        vault = Path(td) / "MyVault"
+        papers = vault / "Research" / "Patents" / "车辆工程"
+        left = papers / "CN119961390A" / "CN119961390A_解读_20260101.md"
+        right = papers / "CN119961391A" / "CN119961391A_解读_20260101.md"
+        miss = papers / "CN119961392A" / "CN119961392A_解读_20260101.md"
+        for path, pub in ((left, "CN119961390A"), (right, "CN119961391A"), (miss, "CN119961392A")):
+            path.parent.mkdir(parents=True)
+            path.write_text(_note(pub), encoding="utf-8")
+        feature = {
+            "pub_number": "CN119961390A",
+            "features": [{"feature_id": "F1", "claim_no": 1, "text": "油冷回路带走绕组热量", "plain": "油冷回路带走绕组热量"}],
+        }
+        (left.parent / "claim_features.json").write_text(json.dumps(feature, ensure_ascii=False), encoding="utf-8")
+        feature["pub_number"] = "CN119961391A"
+        (right.parent / "claim_features.json").write_text(json.dumps(feature, ensure_ascii=False), encoding="utf-8")
+        payload = build_payload(vault, embed=False)
+        by_pub = {row["pub"]: row for row in payload["patents"]}
+        assert by_pub["CN119961390A"]["claim_features_status"] == "present"
+        assert by_pub["CN119961392A"]["claim_features_status"] == "missing"
+        assert by_pub["CN119961390A"]["claim_feature_cluster"] == by_pub["CN119961391A"]["claim_feature_cluster"]
+        assert payload["claim_features"]["present"] == 2
+        assert payload["claim_features"]["missing"] == 1
 
 
 def test_map_home_is_documents_skill_sibling_of_oa() -> None:
@@ -382,6 +410,7 @@ def test_ipc_scheme_en_xml_fixture() -> None:
 
 if __name__ == "__main__":
     test_scan_and_payload()
+    test_claim_feature_view_clusters_and_lists_missing()
     test_map_home_is_documents_skill_sibling_of_oa()
     test_means_effects_skips_markdown_prose()
     test_tech_effect_fallback_ipc_domain()

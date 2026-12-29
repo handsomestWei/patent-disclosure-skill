@@ -17,7 +17,7 @@ function renderHead() {
 }
 
 function renderNotice() {
-  $("#notice").innerHTML = `${I.info}<span><b>库内分布图，不是行业全景。</b>高峰只表示已读案子语义相近；空白只表示库里没读到。</span><span class="grow"></span><span class="hint">点山峰或点看详情 · <kbd>1</kbd>–<kbd>5</kbd> 切换图 · <kbd>/</kbd> 搜索</span>`;
+  $("#notice").innerHTML = `${I.info}<span><b>库内分布图，不是行业全景。</b>高峰只表示已读案子语义相近；空白只表示库里没读到。</span><span class="grow"></span><span class="hint">点山峰或点看详情 · <kbd>1</kbd>–<kbd>6</kbd> 切换图 · <kbd>/</kbd> 搜索</span>`;
 }
 
 async function loadGithubMeta() {
@@ -34,7 +34,7 @@ function renderRepo(stars, forks) {
   const base = `https://github.com/${REPO_SLUG}`;
   const box = $("#gh");
   box.innerHTML = `<a class="gh-btn" href="${base}" target="_blank" rel="noopener noreferrer" title="技能仓库">${I.github}<span class="gh-t">GitHub</span></a>`
-    + `<a class="gh-btn star" href="${base}/stargazers" target="_blank" rel="noopener noreferrer" title="${stars ? "生成时 star 数，点击前往 Star" : "Star 仓库"}">${I.star}<span>${stars || "Star"}</span></a>`
+    + `<a class="gh-btn star" href="${base}/stargazers" target="_blank" rel="noopener noreferrer" title="${stars ? "当前 star 数，点击前往 Star" : "Star 仓库"}">${I.star}<span>${stars || "Star"}</span></a>`
     + `<a class="gh-btn" href="${base}/fork" target="_blank" rel="noopener noreferrer" title="Fork 仓库">${I.fork}<span>${forks || "Fork"}</span></a>`;
   box.hidden = false;
 }

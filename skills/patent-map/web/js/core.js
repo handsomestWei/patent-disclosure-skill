@@ -5,6 +5,7 @@ const VIEWS = [
   { id: "citation", name: "引证网络" },
   { id: "matrix", name: "技术功效矩阵" },
   { id: "dashboard", name: "统计仪表盘" },
+  { id: "features", name: "权要特征" },
 ];
 const STAGE_VIEWS = new Set(["terrain", "bubble", "citation"]);
 /* 分类色：领域、申请人共用同一组，跨视图同色 */

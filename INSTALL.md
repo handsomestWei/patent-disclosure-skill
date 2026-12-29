@@ -54,7 +54,7 @@ git clone <本仓库 URL> "$env:USERPROFILE\.cursor\skills\patent-disclosure-ski
 
 - `skills/patent-disclosure/prompts/`（交底；含 `invention/`、`utility_model/`、`design/`、填表 / 线稿）
 - `skills/patent-layout/prompts/`（专利布局；须显式）
-- `skills/patent-application/prompts/`（申请文件四件套；须指定交底目录）
+- `skills/patent-application/prompts/`（申请文件撰写、迭代、分案与只读审稿）
 - `skills/patent-docket/prompts/`（交底到申请一趟串起来；须显式）
 - `skills/patent-reader/prompts/`（通俗解读；含本包 `fill_*`）
 - `skills/patent-map/prompts/`（专利地图；须显式）
@@ -159,9 +159,11 @@ python skills/patent-search/tools/cnipa_search.py --inventor "发明人姓名" \
 
 `playwright` 已写入根目录 `requirements.txt`。若已按上文装过主依赖，**不必**再为查新单独 pip 一遍；`skills/patent-disclosure/tools/crawl/requirements-cnipa.txt` 仅在只装爬虫、不装整份主依赖时使用。未装或探测失败时，Step 5 仍可按该 prompt 降级为 **WebSearch**（如 Google 学术）。
 
-## 可选：申请文件（须显式；须指定交底目录）
+## 可选：申请文件与审稿（须显式）
 
-把已有交底产出改写成权利要求书、说明书、摘要与黑白附图。不另装依赖（PyYAML + 已有 python-docx / playwright）。不做 TIFF。
+单独审稿时说「审稿」并提供待审稿，无需交底目录。Word 使用 python-docx，PDF 需 PyMuPDF，也可提供 Markdown 或正文。见[审稿流程](skills/patent-application/prompts/review/intake.md)。
+
+撰写四件套须指定交底目录，把已有交底产出改写成权利要求书、说明书、摘要与黑白附图。不另装依赖（PyYAML + 已有 python-docx / playwright）。不做 TIFF。
 
 ```bash
 python skills/patent-application/tools/material_gate.py --case-dir outputs/{案件}

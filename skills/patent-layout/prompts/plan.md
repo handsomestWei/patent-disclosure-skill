@@ -147,7 +147,7 @@ python skills/patent-layout/tools/check_layout.py --family outputs/{案件}/fenc
 python skills/patent-layout/tools/emit_fence_html.py --dir outputs/{案件}/fence
 ```
 
-成功见 `FENCE_HTML:` 路径与 `SIZE_KB:`。离线环境加 `--offline`（页面只显示仓库链接，不显示 star 数）。见 `FENCE_HTML_ERROR:` 就按提示先改底稿。
+成功见 `FENCE_HTML:` 路径与 `SIZE_KB:`。见 `FENCE_HTML_ERROR:` 就按提示先改底稿。
 
 页面就是给人确认的立项方案：保护圈、族树、绕行路线、功效矩阵，外加稍后写入的立项校验。
 

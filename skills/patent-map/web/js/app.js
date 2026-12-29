@@ -6,7 +6,7 @@ function renderView() {
     $("#view").innerHTML = '<div class="empty"><b>库里还没有已读解读</b>先把案例用「专利解读」读进库，再回来看地图。</div>';
     return;
   }
-  ({ terrain: renderTerrain, bubble: renderBubble, citation: renderCitation, matrix: renderMatrix, dashboard: renderDashboard })[S.view]();
+  ({ terrain: renderTerrain, bubble: renderBubble, citation: renderCitation, matrix: renderMatrix, dashboard: renderDashboard, features: renderFeatures })[S.view]();
   applyCam();
   applyHighlight();
 }
@@ -241,7 +241,7 @@ function cycleTheme() {
 function toggleHelp() {
   const old = $("#help");
   if (old) { old.remove(); return; }
-  const keys = [["1 – 5", "切换五种图"], ["/", "搜索专利"], ["J / K 或 ↑ ↓", "抽屉里下一篇 / 上一篇"], ["Esc", "关抽屉、搜索或本面板"], ["Ctrl + 滚轮", "缩放（触控板双指捏合同效）"], ["滚轮", "放大之后继续缩放；缩回最小倍率就照常滚动页面"], ["双击", "放大到那一点"], ["?", "显示或关闭本面板"]]
+  const keys = [["1 – 6", "切换六种图"], ["/", "搜索专利"], ["J / K 或 ↑ ↓", "抽屉里下一篇 / 上一篇"], ["Esc", "关抽屉、搜索或本面板"], ["Ctrl + 滚轮", "缩放（触控板双指捏合同效）"], ["滚轮", "放大之后继续缩放；缩回最小倍率就照常滚动页面"], ["双击", "放大到那一点"], ["?", "显示或关闭本面板"]]
     .map(([k, v]) => `<span>${k.split(" / ").map((x) => (x.length === 1 ? `<kbd>${x}</kbd>` : esc(x.replace("Ctrl", MOD)))).join(" / ")}</span><span>${v}</span>`).join("");
   const el = document.createElement("div");
   el.className = "modal";
@@ -343,7 +343,7 @@ function bindEvents() {
     }
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "?") { toggleHelp(); return; }
-    if (e.key >= "1" && e.key <= "5") { setView(VIEWS[+e.key - 1].id); return; }
+    if (e.key >= "1" && e.key <= "6") { setView(VIEWS[+e.key - 1].id); return; }
     if ((e.key === "Enter" || e.key === " ") && t instanceof Element && t.matches("[role='button']:not(button)")) {
       e.preventDefault();
       t.dispatchEvent(new MouseEvent("click", { bubbles: true }));

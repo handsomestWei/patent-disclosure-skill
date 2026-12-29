@@ -63,23 +63,39 @@ def normalize_claim_features(raw: Any, *, issues: list[str] | None = None) -> di
         claim_no = _as_int(item.get("claim_no") or item.get("claim") or item.get("number"))
         phrase = item.get("text") or item.get("phrase")
         text = " ".join(phrase.split()) if isinstance(phrase, str) else ""
-        features.append(
-            {
-                "feature_id": fid,
-                "claim_no": claim_no,
-                "text": text,
-                "plain": re.sub(r"\s+", " ", str(item.get("plain") or "").strip()),
-                "desc_paras": _paras(item.get("desc_paras", item.get("paragraphs")), fid, issues),
-                "part_ids": _str_list(item.get("part_ids")),
-                "figures": _str_list(item.get("figures")),
-            }
-        )
-    return {
-        "pub_number": str(raw.get("pub_number") or "").strip(),
-        **{k: raw[k] for k in ("version", "kind_code") if k in raw},
+        row = {
+            "feature_id": fid,
+            "claim_no": claim_no,
+            "text": text,
+            "plain": re.sub(r"\s+", " ", str(item.get("plain") or "").strip()),
+            "desc_paras": _paras(item.get("desc_paras", item.get("paragraphs")), fid, issues),
+            "part_ids": _str_list(item.get("part_ids")),
+            "figures": _str_list(item.get("figures")),
+        }
+        for key in ("source_role", "support", "verification", "locator", "excerpt", "allowed_use"):
+            value = item.get(key)
+            if isinstance(value, str) and value.strip():
+                row[key] = value.strip()
+        features.append(row)
+    pub = str(raw.get("pub_number") or "").strip()
+    case = str(raw.get("case_id") or pub).strip()
+    version = str(raw.get("version") or "unspecified").strip() or "unspecified"
+    doc = str(raw.get("doc_id") or ("publication" if pub else "claims")).strip()
+    for row in features:
+        claim = row.get("claim_no")
+        fid = row["feature_id"]
+        bits = [case or "case", doc or "claims", version]
+        if claim:
+            bits.append(f"C{claim}")
+        bits.append(fid if str(fid).upper().startswith("F") else f"F{fid}")
+        row["qualified_id"] = ":".join(bits)
+    out = {
+        "pub_number": pub,
+        **{k: raw[k] for k in ("version", "kind_code", "case_id", "doc_id") if k in raw},
         "source": str(raw.get("source") or "").strip(),
         "features": features,
     }
+    return out
 
 
 def validate_claim_features(

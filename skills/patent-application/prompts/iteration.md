@@ -19,9 +19,9 @@
 
 1. 新建 **`outputs/patent-application/{案件标识}_{YYYYMMDDHHmmss}/`**，不要覆盖旧目录。
 2. 拷贝需保留的 Markdown / YAML / 图，再改本轮涉及的文件。发明/实用新型的旧计划须补齐 `claim_support` 与逐项映射。权项、引用链或来源版本变化时，回读新原文并更新受影响的 `features` 和 `combination`，不能只换文件摘要。已提交的修改用 `as_filed` 核首次提交文件；新材料不能替代原始依据。
-3. 动过附图：发明重跑 `render_invention_figures.py`；实用新型重跑 `compose_application_figure.py`；**外观不改原图、不跑 compose**，不合格只更新 `问题清单.md`。动过权要则重跑 `audit_claims.py`；交付前跑 `check_support.py`（外观可跳过权要/对照脚本）。
-4. `emit_application_docx.py` 出本目录 Word。
-5. 按 `issues.md` 写本目录 `问题清单.md`，对话末尾提醒。
+3. 动过附图：发明重跑 `render_invention_figures.py`，实用新型重跑 `compose_application_figure.py`。动过权要则重跑 `audit_claims.py`，并用 `compare_claims.py --base <上一版或首次提交权利要求> --current <本轮权利要求>` 核对新增、删除、关系变化和引用变化。交付前跑 `check_support.py`。外观改按 `design_application.md` 复核视图，不改原图、不跑 compose 或权要脚本。
+4. 按 `issues.md` 整理新目录 `问题清单.md`，保留人工记录。
+5. `emit_application_docx.py --dir <新产出目录>` 默认同时出 `申请稿核对-*.html`，Word 被拦仍出页；外观、跳过 Word 或仅重出页面用 `emit_application_review_html.py --dir <新产出目录>`。不沿用旧页面或旧 Word。
 6. 追加修订记录：
 
 ```bash
@@ -37,4 +37,4 @@ python skills/patent-application/tools/iteration_dialog_log.py \
 
 ## 对话
 
-同一条回复须有 **「合并摘要（留档）」** 或 **「纠正摘要（留档）」**（2～5 句：改了什么、是否重跑对照/出图、问题清单是否已更新），然后再做 `issues.md` 的清单提醒。
+同一条回复须有 **「合并摘要（留档）」** 或 **「纠正摘要（留档）」**（2～5 句：改了什么、是否重跑对照/出图、问题清单是否已更新），再按 `issues.md` 给出清单及本轮页面路径（或明确生成失败）。

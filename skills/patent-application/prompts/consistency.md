@@ -24,7 +24,7 @@ python skills/patent-application/tools/check_support.py \
   --dir <产出目录>
 ```
 
-看 `APPLICATION_SUPPORT:`。ERROR 须回查原始披露并解决后再交付；WARNING 进问题清单。不要为消警把完整独权改成图框短句。
+看 `APPLICATION_SUPPORT:`。ERROR 须回查原始披露，解决前不得称正式稿齐备；未解决项和 WARNING 记入问题清单，仍按 `issues.md` 出核对页。不要为消警把完整独权改成图框短句。
 
 - 脚本同步复核 `claim_tree` 的每个技术限定、从属新增点和组合，更新 `对照表.md` 和 `问题清单.md` 内的 `claim-support` 区块。`CLAIM_*` 或结构错误先处理；`CLAIM_REVIEW` 须对照原件人审。尤其检查摘录前后的否定、范围和各引用分支，不能因文字匹配就断言充分支持。
 - `STEP_MISMATCH`：核对主图节点 ID、可见编号、数量、顺序和空缺；`STEP_RISK`：定位到相同上下文中的敏感限定变化，逐字核实。

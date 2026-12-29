@@ -1,6 +1,6 @@
 # 申请文件 · 外观
 
-`type=design` 后只走本文件。权要按外观书式写。视图检查与出图用本包脚本。
+`type=design` 不写权要，按本文件整理简要说明和视图。
 
 先 **`Read`** 本包 `references/design_view_cnipa.md`（与交底同文）。
 
@@ -34,3 +34,5 @@ python skills/patent-application/tools/check_design_views.py \
 - 正投影关系、各视比例、图幅/DPI（JPEG、不超过 150mm×220mm、72–300 DPI）；线稿无尺寸线/中心线/阴影线、图内无图号。
 - 透视棚拍未当合格正投影；`photo_clean` 符合 4.2.3。
 - 故意省略面或源材料未见的面入了文 → 新事项风险，禁止补假面。
+
+按 `issues.md` 整理问题清单后跑 `emit_application_review_html.py --dir <本轮目录>`，只核对简要说明、视图及待决事项，不走权要 Word 流程。回复给出核对页路径或明确生成失败。

@@ -9,7 +9,7 @@
 **POLICY JSON 是唯一简报底稿**。先 `Write` `POLICY-YYYYMMDD-HHMM.json`，在 `meta.snapshot` 写本次 `FETCH-*.json` 相对底稿的路径，再跑脚本出 HTML / Markdown。也可在各命令传同一 `--snapshot` 路径。
 
 ```
-python skills/patent-exam-policy/tools/emit_policy_html.py --json outputs/exam-policy/POLICY-….json --offline --check
+python skills/patent-exam-policy/tools/emit_policy_html.py --json outputs/exam-policy/POLICY-….json --check
 python skills/patent-exam-policy/tools/emit_policy_html.py --json outputs/exam-policy/POLICY-….json --into outputs/exam-policy
 python skills/patent-exam-policy/tools/emit_policy_md.py --json outputs/exam-policy/POLICY-….json --into outputs/exam-policy
 ```

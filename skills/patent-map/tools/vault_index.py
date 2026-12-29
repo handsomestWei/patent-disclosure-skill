@@ -438,6 +438,9 @@ def build_payload(vault: Path | None, embed: bool = True) -> dict:
 
     cli = try_obsidian_cli(vault) if vault else {"available": False, "reason": "no_vault"}
     patents = attach_domain_ids(scan_vault(vault) if vault else [])
+    from claim_feature_view import attach_claim_features
+
+    feature_view = attach_claim_features(patents, vault)
     cache = str(cache_db_path(vault)) if vault else str(fallback_cache_dir() / "index.sqlite")
     embed_info = {
         "available": False,
@@ -465,5 +468,6 @@ def build_payload(vault: Path | None, embed: bool = True) -> dict:
         "obsidian_cli": cli,
         "embedding": embed_info,
         "domains": catalog_domains(public),
+        "claim_features": feature_view,
         "patents": public,
     }

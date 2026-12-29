@@ -14,6 +14,7 @@ user-invocable: false
 
 用户说专利挖掘、交底书、查新、实用新型、外观设计，或 `/patent-disclosure`、`/交底书`。未显式指定类型时**默认发明**。  
 「只要专利点 / 只挖点」停在挖点；「只查新」停在查新与区别定位。这两类短任务不写交底、不出 Word。  
+「分析 Git 提交 / 代码变更挖掘 / 看最近提交里有什么技术改进」走 `prompts/code_diff_scan.md`，默认停在候选点、证据位置和待问事项。  
 「专利布局 / 专利围栏 / 族树 / 做围栏」不走本包，由根路由进入布局包。不要因写申请、读专利、对照表、做布局自动进入。
 
 ## 输入
@@ -27,7 +28,7 @@ user-invocable: false
 | 步骤 | 文件 |
 |------|------|
 | Step 1 | `prompts/intake.md` |
-| Step 2 | `prompts/project_scan.md`；有 `.tex` 再 `Read prompts/tex_scan.md`。扫描后若材料明显偏结构或外观、当前仍是默认发明，先给类型建议并问一次，再决定是否成文 |
+| Step 2 | `prompts/project_scan.md`；有 `.tex` 再 `Read prompts/tex_scan.md`。用户点名代码变更或 Git 提交时改读 `prompts/code_diff_scan.md`。扫描后若材料明显偏结构或外观、当前仍是默认发明，先给类型建议并问一次，再决定是否成文 |
 | Step 3–4 | `prompts/invention/` · `utility_model/` · `design/` 挖点。用户只要专利点时，交付有依据的候选和缺口后结束 |
 | 填表 / 线稿 | 仅完整成稿需要。`prompts/fill_*`、`image_gen.md`、`*_lineart_*.md`；用户指定外部生图时再 `Read prompts/image_gen_ext.md`；外观视图口径 `references/design_view_cnipa.md`；外观成文前 `tools/check_design_views.py`；结构案成文前 `tools/check_source_parts.py` |
 | Step 5 | `prompts/prior_art_search.md`（轻量查新，LLM 摘要精排）。有专利 MCP 则走 A0 并 `Read prompts/patent_mcp.md`，跳过公布站；否则按数据源规则检索。失败排查再读 `prompts/prior_art_troubleshoot.md` |

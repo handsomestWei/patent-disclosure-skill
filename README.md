@@ -2,7 +2,7 @@
 
 # 中国专利.skill
 
-> 专利点挖掘、交底书（发明/实用/外观）与申请文件编写；保护型 1+N 专利布局；专利蒸馏；按图或权要等多条件检索；通俗解读专利和地图探索；审查政策解读；辅助审查答复。
+> 专利点挖掘、交底书（发明/实用/外观）编写、申请文件撰写与审稿；保护型 1+N 专利布局；专利蒸馏；按图或权要等多条件检索；通俗解读专利和地图探索；审查政策解读；辅助审查答复。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue.svg)](https://www.python.org/)
@@ -236,8 +236,8 @@ Discuss this slot · <a href="mailto:handsomestWei@hotmail.com">handsomestWei@ho
 <tr>
 <td nowrap width="1%"><a href="skills/patent-application/README.md">patent-application</a></td>
 <td nowrap width="1%">申请文件</td>
-<td>已有交底，改成权要、说明书、摘要和附图，可参考蒸馏档。逐项回查权要特征及组合的原文出处，核对附图、查新和公式证据；缺口写入问题清单</td>
-<td>「申请文件」· 「申请底稿」</td>
+<td>从交底撰写或迭代权要、说明书、摘要和附图，附问题清单与申请稿核对页。也可直接审阅代理回稿或已有申请稿，按材料核对漏点、写窄和修改影响，只列意见、不代改</td>
+<td>「申请文件」· 「申请底稿」· 「审稿」· 「代理稿核对」</td>
 <td nowrap width="1%"><a href="skills/patent-application/README.md">详情</a></td>
 </tr>
 <tr>
@@ -264,7 +264,7 @@ Discuss this slot · <a href="mailto:handsomestWei@hotmail.com">handsomestWei@ho
 <tr>
 <td nowrap width="1%"><a href="skills/patent-map/README.md">patent-map</a></td>
 <td nowrap width="1%">专利地图</td>
-<td>解读入库攒下来的案子摊开成图：语义地形、申请人四象限、同族引证网络、技术功效矩阵、仪表盘；本地私有化运行，浏览器打开即可</td>
+<td>解读入库攒下来的案子摊开成图：语义地形、申请人四象限、同族引证网络、技术功效矩阵、仪表盘、权要特征聚类；本地私有化运行，浏览器打开即可</td>
 <td>「专利地图」· 「案例地图」</td>
 <td nowrap width="1%"><a href="skills/patent-map/README.md">详情</a></td>
 </tr>
@@ -324,7 +324,7 @@ Discuss this slot · <a href="mailto:handsomestWei@hotmail.com">handsomestWei@ho
 
 ## 参考文档
 
-- [技能入口与 Agent 流程](SKILL.md)（交底 / 专利布局 / 申请文件 / 案卷会稿 / 著录检索 / 解读 / 政策简报 / 审查答复）
+- [技能入口与 Agent 流程](SKILL.md)（交底 / 专利布局 / 申请文件与审稿 / 案卷会稿 / 著录检索 / 解读 / 政策简报 / 审查答复）
 - [详细安装说明](INSTALL.md)
 - [Obsidian 安装与可选社区插件（Windows）](skills/patent-reader/docs/obsidian-setup-guide.md)
 - OpenAI 使用 GPT-5.5：[Using GPT-5.5](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-5.5)

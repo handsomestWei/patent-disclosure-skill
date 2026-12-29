@@ -40,7 +40,7 @@ class EmitApplicationDocxDelimTests(unittest.TestCase):
                 "# 说明书\n\n" + r"(M_{\mathrm{total}})" + "\n", encoding="utf-8"
             )
             (Path(tmp) / "说明书摘要.md").write_text("# 摘要\n\n无公式。\n", encoding="utf-8")
-            code = emit_main(["--dir", tmp])
+            code = emit_main(["--dir", tmp, "--offline"])
             self.assertEqual(code, 1)
             self.assertFalse((Path(tmp) / "说明书.docx").is_file())
             self.assertTrue((Path(tmp) / "说明书摘要.docx").is_file())

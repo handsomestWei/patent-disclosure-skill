@@ -31,7 +31,7 @@ python skills/patent-layout/tools/crawl/cnipa_epub_search.py --type invention �
 | `FENCE_HTML:` / `FENCE_HTML_ERROR:` | 页面路径 / 生成失败（先改底稿） |
 | `BRIEFS_JSON:` / `BRIEFS_OK:` / `BRIEFS_ERROR:` | 简报清单 / 份数 / 失败 |
 
-`emit_fence_html.py` 与 `emit_briefs.py` 出东西前会再校验一遍底稿，引用对不上直接报错，不生成误导覆盖计数的页面。页面默认请求一次 GitHub 把 star / fork 数写进文件，离线加 `--offline`；页面打开后不联网。
+`emit_fence_html.py` 与 `emit_briefs.py` 出东西前会再校验一遍底稿，引用对不上直接报错，不生成误导覆盖计数的页面。
 
 单独拷走本包时：`python tools/check_layout.py …`。
 

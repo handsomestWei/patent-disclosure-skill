@@ -20,7 +20,7 @@ if str(_HERE) not in sys.path:
 
 from stdio_utf8 import ensure_utf8_stdio
 from audit_claims import split_claims
-from check_claim_support import check_claim_support, write_review
+from check_claim_support import Review, check_claim_support, write_review
 from disclosure_evidence import assess_prior_art
 from lexicon import promo_pattern
 from check_numeral_register import check_register, _load_mapping as _load_register
@@ -271,7 +271,8 @@ def _check_background(root: Path, spec: str) -> list[Finding]:
     return findings
 
 
-def audit_dir(root: Path, *, write_claim_review: bool = False) -> list[Finding]:
+def audit_dir(root: Path, *, write_claim_review: bool = False,
+              claim_review: Review | None = None) -> list[Finding]:
     findings: list[Finding] = []
     claims_path = root / "权利要求书.md"
     spec_path = root / "说明书.md"
@@ -291,7 +292,7 @@ def audit_dir(root: Path, *, write_claim_review: bool = False) -> list[Finding]:
     claim1 = claims.get(1, "")
     plan = _load_plan(plan_path) if plan_path.is_file() else {}
 
-    review = check_claim_support(root, claims_text)
+    review = claim_review if claim_review is not None else check_claim_support(root, claims_text)
     for item in review.findings:
         prefix = f"权{item.claim}：" if item.claim else ""
         findings.append(Finding(item.level, item.code, prefix + item.message))

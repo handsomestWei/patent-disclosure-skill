@@ -17,6 +17,7 @@
 3. **加速副本**：SQLite 放在操作系统文档目录 `{Documents}/patent-disclosure-skill/patent-map/index.sqlite`，与审查答复 `oa/` **同级**，不写进 vault。`PATENT_MAP_HOME` 可覆盖。笔记 `mtime`/`size` 变了才重解析。可整夹删除，下次会重建。  
 4. **向量模型**：fastembed 加载名 `BAAI/bge-small-zh-v1.5`，磁盘只装 **Qdrant ONNX**（`Qdrant/bge-small-zh-v1.5` 的 `model_optimized.onnx`）。权重用 ONNX，不用 BAAI 原仓的 PyTorch（`.bin` / `.safetensors`），也不依赖本机 PyTorch。目录只使用 `{Documents}/patent-disclosure-skill/patent-map/models/`（与 sqlite 同级）。若模型还在 `~/.patent-disclosure-skill/patent-map/models/` 仍会读到。下载端点仅：`hf-mirror.com` → `www.modelscope.cn/models` → `huggingface.co`，用 `huggingface_hub` 拉 ONNX。  
 5. 库空或尚无解读笔记：页面只显示已读（可以为空），并提醒先用通俗解读入库。
+6. **权要特征视角**：按公开号关联同目录或库内 `claim_features.json`。没有特征清单的文献标缺失并单列，不混入特征相似度。标题、摘要和地形邻近不能代替权要特征。
 
 ## 结束时
 
