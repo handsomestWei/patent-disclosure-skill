@@ -59,12 +59,18 @@
 <table width="100%" border="1" cellpadding="12" cellspacing="0">
 <tr>
 <td width="28%" valign="middle" align="center">
-<a href="mailto:handsomestWei@hotmail.com"><img src="docs/sponsors/slot.jpg" alt="Sponsorship slot open" height="80" /></a>
+<a href="https://www.anyfeedapi.com/zh/integrations/patent-disclosure-skill?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=patent-disclosure-skill&amp;utm_content=sponsor_banner">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/sponsors/anyfeedapi-sponsor-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/sponsors/anyfeedapi-sponsor-light.png" />
+    <img src="docs/sponsors/anyfeedapi-sponsor-light.png" alt="AnyFeedAPI - Global Patent MCP &amp; API" height="80" />
+  </picture>
+</a>
 </td>
 <td valign="middle">
-<b>Sponsorship slot · Open</b><br>
-Shown on this GitHub README: logo, short intro, and official link.<br>
-Discuss this slot · <a href="mailto:handsomestWei@hotmail.com">handsomestWei@hotmail.com</a>
+<b>AnyFeedAPI · 全球专利数据 MCP &amp; REST API</b><br>
+替代易被限流的公开站逐页抓取。一键接入标准化专利 MCP，交底查新、权利要求、全文同族与法律状态在对话中直接拉取；新客赠 500 积分，失败自动退回、不扣积分。<br>
+立即接入 · <a href="https://www.anyfeedapi.com/zh/integrations/patent-disclosure-skill?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=patent-disclosure-skill&amp;utm_content=sponsor_banner">www.anyfeedapi.com</a>
 </td>
 </tr>
 <tr>
