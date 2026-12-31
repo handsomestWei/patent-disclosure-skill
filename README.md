@@ -54,6 +54,18 @@
 
 ---
 
+## DeepSeek Harness（DSH）
+
+如需在 DSH 中直接安装，可使用社区维护的技能插件 [dsh-patent-disclosure-skill](https://github.com/cq19284/dsh-patent-disclosure-skill)：它把本仓库的完整技能注册为 DSH bundle，安装后直接对话即可触发，无需手工复制到 `~/.dsh/skills`。
+
+- **DSH Desktop**：在 **插件 → 添加插件** 中填入 `https://github.com/cq19284/dsh-patent-disclosure-skill`。
+- **命令行管理的 profile**：`dsh plugin --profile <profile> add github:cq19284/dsh-patent-disclosure-skill`。
+- Python、Playwright 与可选工具仍需按 [安装说明](INSTALL.md) 配置。
+
+插件固定上游快照并单独发版，因此本仓库更新后不会自动同步；实际包含的上游版本以插件仓库的 `UPSTREAM.json` 和 Release 说明为准。
+
+---
+
 ## 赞助商 / Sponsor
 
 <table width="100%" border="1" cellpadding="12" cellspacing="0">
