@@ -61,6 +61,19 @@ git clone <本仓库 URL> "$env:USERPROFILE\.cursor\skills\patent-disclosure-ski
 
 Cursor 也会扫描 **`~/.claude/skills/`**、项目内 **`.claude/skills/`** 等路径；详见 Cursor 官方文档与当前版本设置项。
 
+## DeepSeek Harness（DSH）
+
+社区维护的 DSH 插件 [dsh-patent-disclosure-skill](https://github.com/cq19284/dsh-patent-disclosure-skill) 将本仓库技能打包为可安装 bundle。安装后，`patent-disclosure-skill` 会直接进入 DSH 技能目录，无需再复制到 `~/.dsh/skills`。
+
+- **DSH Desktop**：在 **插件 → 添加插件** 中填入 `https://github.com/cq19284/dsh-patent-disclosure-skill`。
+- **命令行管理的 profile**：
+
+```bash
+dsh plugin --profile <profile> add github:cq19284/dsh-patent-disclosure-skill
+```
+
+插件包含本仓库的完整技能文件，但不会代为安装 Python、Playwright、浏览器或可选 CAD 依赖；这些仍按下方各节安装。当前发布与上游快照见 [插件 v1.0.0 Release](https://github.com/cq19284/dsh-patent-disclosure-skill/releases/tag/v1.0.0)。该插件是社区集成，更新节奏与 DSH 兼容性由插件仓库单独维护。
+
 ## 默认交底需要什么（发明主路径）
 
 技能默认按**发明交底**走：定稿要 `.md` + `.docx`，3.2 / 3.4 框图要出 PNG，Step 5 优先国知局检索。这条路径**需要**：
